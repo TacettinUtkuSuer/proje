@@ -11,15 +11,22 @@
   </script>
 </head>
 <body>
-  <header class="ust">
+  <header class="ust" id="ustMenu">
     <span class="logo">Proje Takip</span>
+    <nav class="sekmeler gizli" id="sekmeler">
+      <a href="#liste" data-ekran="liste">Liste</a>
+    </nav>
     <span class="bosluk"></span>
+    <span class="gizli ust-arac" id="ustAraclar">
+      <button class="btn birincil" id="yeniIsBtn" title="Yeni iş (N)">＋ Yeni İş</button>
+      <button class="btn hayalet" id="yenileBtn" title="Verileri yenile"><span id="sonGuncelleme"></span> ⟳</button>
+    </span>
     <span class="kullanici" id="kullaniciAdi"></span>
-    <button class="btn" id="temaBtn" title="Koyu / Açık tema">Tema</button>
+    <button class="btn hayalet" id="temaBtn" title="Koyu / Açık tema">Tema</button>
     <button class="btn gizli" id="cikisBtn">Çıkış Yap</button>
   </header>
 
-  <main>
+  <main id="ana">
     <!-- GİRİŞ -->
     <section class="kart gizli" id="girisEkrani">
       <h1>Giriş</h1>
@@ -37,14 +44,17 @@
       </form>
     </section>
 
-    <!-- ANA (1. faz: bağlantı özeti) -->
-    <section class="kart genis gizli" id="anaEkran">
-      <h1>Bağlantı başarılı</h1>
-      <p class="alt">Kurulum doğru çalışıyor. İş listesi, Gantt ve Tanımlar ekranları sonraki sürümlerde eklenecek.</p>
-      <div class="istatistik" id="istatistik"></div>
-      <button class="btn" id="yenileBtn" style="margin-top:16px">Verileri Yenile</button>
+    <!-- LİSTE -->
+    <section class="ekran gizli" id="ekran-liste">
+      <div class="filtre-cubugu" id="filtreCubugu"></div>
+      <div class="liste-bilgi"><span id="listeSayac"></span></div>
+      <table class="liste" id="listeTablo"><thead></thead><tbody></tbody></table>
     </section>
   </main>
+
+  <aside class="cekmece" id="cekmece" aria-label="İş detayı"></aside>
+
+  <datalist id="isListesi"></datalist>
 
   <footer>
     <span id="apiSurum"></span>
@@ -55,6 +65,12 @@
 
   <script src="js/config.js"></script>
   <script src="js/api.js"></script>
+  <script src="js/util.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/islem.js"></script>
+  <script src="js/liste.js"></script>
+  <script src="js/cekmece.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

@@ -3,6 +3,31 @@
 Biçim: her sürümde **Kurulum gerekiyor mu?** satırı kullanıcının ne yapması gerektiğini söyler
 (bkz. docs/KURULUM.md → "Güncelleme Nasıl Yapılır?").
 
+## v0.3.0 — 2026-12-04 — Faz 2 + 3: Ana liste, detay çekmecesi, tarih motoru arayüzü
+
+**Kurulum gerekiyor mu?** Hayır (backend değişmedi; Apps Script'i en son sürümde bir kez güncellemeniz yeterli).
+Faz 2 ve 3 birbirine bağlı olduğu için tek sürümde birleştirildi.
+
+### Eklenenler
+- **Ana liste:** sade tek satırlık iş satırları, uzun metinler `...` ile kısaltılır; ID, Tanım, Ekipman, Kod, Kapsam, Sorumlu, Başlangıç, Bitiş, Durum, Son Not.
+  - Hiyerarşi: alt işler girintili, ▾/▸ ile aç/kapat (durum hatırlanır). Başlığa tıklayınca sıralama.
+  - Durum rozetine tıklayarak çekmeceye girmeden hızlı durum değiştirme.
+  - "Süresi Geçti" otomatik hesaplanır (bitiş geçmiş + bitmemiş).
+  - İlk plana göre kayma işareti (`+3g`, öncül nedeniyle kaydıysa ⛓).
+- **Filtreler** (birleştirilebilir, sayfa kaydırınca sabit): metin araması (ID, tanım, kişi, not), Ekipman, Kod/Faz, Kapsam, Sorumlu, Takip Eden, Durum, tarih aralığı;
+  **"Yapılmadı ve Yaklaşan"** tuşu (süresi geçmiş + N gün içinde başlayacak/devam eden; N ayarlanabilir, varsayılan 7).
+- **Detay çekmecesi** (sağdan kayar, ESC ile kapanır, liste kaydırma konumu korunur):
+  tüm alanların düzenlenmesi, çoklu sorumlu/takip eden, iş günü/takvim günü, tarih veya öncül iş + bekleme,
+  canlı bitiş tarihi önizlemesi, döngü uyarısı, "N bağlı işin tarihi kayacak" bilgisi, ilk plan kilidi geri sayımı,
+  gerçek bitiş tarihi (8 saat düzeltme), ilişkiler (üst/alt/öncül/bağlı işler), "Alt İş Ekle", "Bu işten sonra başlayacak iş".
+- **Notlar:** satır satır, her not `gg.aa SS:dd - Kişi: metin` biçiminde; Ctrl+Enter ile ekleme.
+- **Uyarılar:** alt işi veya bağlı işi olan bir iş iptal/askıya alınırken ya da tarihi bağlı işleri kaydıracaksa onay penceresi.
+- **Çakışma penceresi:** başkası değiştirdiyse "Güncel hâlini yükle" veya "Yine de kaydet".
+- **Önbellek:** açılışta son veri anında gösterilir, arka planda tazelenir; 60 sn'de bir ve pencereye dönünce değişiklik kontrolü.
+  Sağ üstte son güncelleme saati, tıklayınca yenileme. Kilit süreleri sunucu saatine göre hesaplanır.
+- Kısayollar: `N` yeni iş, `Ctrl+Enter` kaydet, `ESC` kapat.
+- Testler: `tests/gas-mock.js` (Code.gs'i sahte Google Tablo ile çalıştırır), `tests/ui.test.js` (uçtan uca arayüz testi).
+
 ## v0.1.0 — 2026-12-04 — Faz 1: Altyapı
 
 **Kurulum gerekiyor mu?** Evet — ilk kurulum (docs/KURULUM.md baştan sona).

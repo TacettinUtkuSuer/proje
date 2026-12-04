@@ -16,7 +16,7 @@
 // =====================================================================
 // AYARLAR
 // =====================================================================
-var APP_VERSION = '0.1.0';
+var APP_VERSION = '0.3.0';
 var TZ = 'Europe/Istanbul';
 var DUZELTME_SURESI_SAAT = 8;                 // İlk plan ve gerçek bitiş bu süre sonunda kilitlenir
 var OTURUM_SURESI_GUN = 30;                   // Oturum (token) geçerlilik süresi
