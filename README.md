@@ -7,7 +7,7 @@ iş takip ve planlama uygulaması. Üst yönetime giden **"MMU Günlük Takip Pl
 - **Veri:** Gizli Google Tablo
 - **API:** Google Apps Script Web App (kimlik doğrulama, kilit, log)
 
-Güncel sürüm: **v0.3.0** (bkz. [CHANGELOG.md](CHANGELOG.md))
+Güncel sürüm: **v0.4.0** (bkz. [CHANGELOG.md](CHANGELOG.md))
 
 ## Kurulum
 
@@ -25,7 +25,7 @@ URL'yi `js/config.js`'e yaz → GitHub Pages'i aç.
 |---|---|---|---|
 | 1 | Apps Script API, Google Tablo şeması, kurulum, dokümanlar | v0.1.0 | ✅ |
 | 2+3 | Ana liste, filtreler, detay çekmecesi, notlar; bağımlılık, kayma işaretleri, ilk plan farkı | v0.3.0 | ✅ |
-| 4 | Tanımlar ekranı + Excel export (yönetici formatı) | v0.4.0 | ⏳ |
+| 4 | Tanımlar ekranı + Excel export (yönetici formatı) | v0.4.0 | ✅ |
 | 5 | Gantt, arşiv, otomatik Drive yedeği, lokal yedek/geri yükleme | v1.0.0 | ⏳ |
 
 > Tarih hesaplama, bağımlılık, döngü kontrolü, zincirleme kayma ve ilk plan kilidi **v0.1.0'da API tarafında hazırdır**.

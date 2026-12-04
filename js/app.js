@@ -100,6 +100,7 @@
   window.addEventListener('hashchange', function () { if (API.oturum()) ekranDegistir(); });
 
   $('yeniIsBtn').onclick = function () { PT.Cekmece.ac(null); };
+  $('excelBtn').onclick = function () { if (PT.S.veri) PT.Excel.pencere(); };
   $('yenileBtn').onclick = function () { PT.S.yenile(false).catch(function () { }); };
 
   // Kısayol: N = yeni iş (yazı alanında değilken)

@@ -14,7 +14,10 @@
     var el = document.createElement('div');
     el.className = 'toast ' + (tur || '');
     el.textContent = mesaj;
-    PT.$('#toastlar').appendChild(el);
+    var kap = PT.$('#toastlar');
+    kap.appendChild(el);
+    var kalici = PT.$$('.toast:not(.yukleniyor)', kap);
+    while (kalici.length > 3) kalici.shift().remove(); // en fazla 3 bildirim
     if (sure !== 0) setTimeout(function () { el.remove(); }, sure || 3000);
     return el;
   };

@@ -3,6 +3,23 @@
 Biçim: her sürümde **Kurulum gerekiyor mu?** satırı kullanıcının ne yapması gerektiğini söyler
 (bkz. docs/KURULUM.md → "Güncelleme Nasıl Yapılır?").
 
+## v0.4.0 — 2026-12-04 — Faz 4: Tanımlar ekranı ve Excel raporu
+
+**Kurulum gerekiyor mu?** Hayır (backend değişmedi).
+
+### Eklenenler
+- **Tanımlar ekranı** (üst menü → Tanımlar): Ekipmanlar (ad, sistem grubu, Excel sırası), Kod Anlamları (Ekipman + Kod = Anlam),
+  Kapsamlar, Proje Kişileri, Tatiller (yıl seçimi, "çalışılacak" işareti, arife/resmi), Sistem Kullanıcıları (ekle, pasif yap, şifre sıfırla), Hesabım (şifre değiştir).
+  Satır içi düzenleme; değişen satırda "Kaydet" çıkar, Enter ile kaydedilir. Silme yok, "Aktif" anahtarı ile pasifleştirme.
+- **Excel raporu** (üst menü → ⤓ Excel): `MMU Günlük Takip Planı GG.AA.xlsx`
+  - Aptos Narrow, metni kaydır; 1. satır ve A sütunu boş; bölmeler D4'ten dondurulur (başlıklar ve tarih/gün sütunları sabit).
+  - 2. satır: B2:C2 birleşik koyu gri, ekipman adları (14 pt kalın, ortalı). 3. satır: B3:C3 birleşik gri, kod anlamları (12 pt kalın).
+  - 4. satırdan itibaren her gün bir satır: B tarih `gg.aa.yyyy`, C Türkçe gün adı; ekipman sütunlarında zebra dolgu; sistem grubu değişiminde çift çizgi.
+  - Hücrede aynı gün/ekipmandaki işler alt alta: `Kod: Tanım - Sorumlu1, Sorumlu2` (sorumlu yoksa `- sahibi yok`); her satır kendi durum renginde.
+  - Gecikmiş işler bitene kadar rapor gününe kadar her gün kırmızı tekrar yazılır; geç biten işte gecikme günleri kırmızı kalır.
+  - "İş günü" tipindeki işler hafta sonu/tatil satırlarına yazılmaz. Bitiş varsayılan 31 Aralık; işler aşarsa otomatik uzar.
+  - ExcelJS sadece indirme anında yüklenir.
+
 ## v0.3.0 — 2026-12-04 — Faz 2 + 3: Ana liste, detay çekmecesi, tarih motoru arayüzü
 
 **Kurulum gerekiyor mu?** Hayır (backend değişmedi; Apps Script'i en son sürümde bir kez güncellemeniz yeterli).

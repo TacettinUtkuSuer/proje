@@ -15,10 +15,12 @@
     <span class="logo">Proje Takip</span>
     <nav class="sekmeler gizli" id="sekmeler">
       <a href="#liste" data-ekran="liste">Liste</a>
+      <a href="#tanimlar" data-ekran="tanimlar">Tanımlar</a>
     </nav>
     <span class="bosluk"></span>
     <span class="gizli ust-arac" id="ustAraclar">
       <button class="btn birincil" id="yeniIsBtn" title="Yeni iş (N)">＋ Yeni İş</button>
+      <button class="btn" id="excelBtn" title="Yönetici Excel raporu">⤓ Excel</button>
       <button class="btn hayalet" id="yenileBtn" title="Verileri yenile"><span id="sonGuncelleme"></span> ⟳</button>
     </span>
     <span class="kullanici" id="kullaniciAdi"></span>
@@ -50,6 +52,9 @@
       <div class="liste-bilgi"><span id="listeSayac"></span></div>
       <table class="liste" id="listeTablo"><thead></thead><tbody></tbody></table>
     </section>
+
+    <!-- TANIMLAR -->
+    <section class="ekran gizli" id="ekran-tanimlar"></section>
   </main>
 
   <aside class="cekmece" id="cekmece" aria-label="İş detayı"></aside>
@@ -72,5 +77,7 @@
   <script src="js/liste.js"></script>
   <script src="js/cekmece.js"></script>
   <script src="js/app.js"></script>
+  <script src="js/tanimlar.js"></script>
+  <script src="js/excel.js"></script>
 </body>
 </html>

@@ -27,7 +27,18 @@ IS({ tanim: 'Alt iş: fitting evrakları', ustIsId: c.id, ekipmanId: e2.id, basl
 IS({ tanim: 'Üretimde', ekipmanId: e3.id, baslangic: '2026-12-01', sure: 6, gunTipi: 'TAKVIM', durum: 'DEVAM' });
 g.istek({ islem: 'notEkle', veri: { isId: a.id, metin: 'Parçalar geldi' }, token: tok });
 
+// Basit statik sunucu (GitHub Pages benzeri)
+const http = require('http');
+const TIPLER = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css' };
+const sunucu = http.createServer((q, r) => {
+  const f = path.join(KOK, decodeURIComponent(q.url.split('?')[0]).replace(/^\/+/, '') || 'index.html');
+  if (!f.startsWith(KOK) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); }
+  r.writeHead(200, { 'Content-Type': (TIPLER[path.extname(f)] || 'application/octet-stream') + '; charset=utf-8' });
+  fs.createReadStream(f).pipe(r);
+});
+
 (async () => {
+  await new Promise(r => sunucu.listen(0, '127.0.0.1', r));
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
   const hatalar = [];
@@ -37,7 +48,7 @@ g.istek({ islem: 'notEkle', veri: { isId: a.id, metin: 'Parçalar geldi' }, toke
     const y = g.istek(JSON.parse(r.request().postData()));
     await r.fulfill({ contentType: 'application/json', body: JSON.stringify(y) });
   });
-  await p.goto('file://' + KOK + '/index.html');
+  await p.goto('http://127.0.0.1:' + sunucu.address().port + '/index.html');
   await p.fill('#apiUrl', 'https://script.google.com/macros/s/test/exec');
   await p.fill('#kAdi', 'utku'); await p.fill('#sifre', 'sifre123');
   await p.click('#girisBtn');
@@ -104,9 +115,44 @@ g.istek({ islem: 'notEkle', veri: { isId: a.id, metin: 'Parçalar geldi' }, toke
   await p.screenshot({ path: EKRAN + '/4-liste-acik.png' });
   await p.click('#temaBtn');
 
-  if (global.EK_TESTLER) for (const t of global.EK_TESTLER) await t(p, { g, tok, e1, e2, e3, a, c, EKRAN });
+  // ---- Tanımlar ----
+  await p.click('#sekmeler a[data-ekran=tanimlar]');
+  await p.click('#tanimSekmeler button[data-s=ekipman]');
+  await p.fill('.yeni-satir [data-alan=ad]', 'WS');
+  await p.fill('.yeni-satir [data-alan=grup]', 'WS');
+  await p.click('.yeni-satir [data-kaydet]');
+  await p.waitForSelector('.tanim-tablo tr[data-anahtar] input[value="WS"]');
+  await p.click('#tanimSekmeler button[data-s=kisi]');
+  await p.fill('.yeni-satir [data-alan=ad]', 'Buğra Cemil');
+  await p.keyboard.press('Enter');
+  await p.waitForSelector('.tanim-tablo input[value="Buğra Cemil"]');
+  await p.click('#tanimSekmeler button[data-s=tatil]');
+  await p.waitForSelector('.tanim-tablo tr[data-anahtar="2026-10-29"]');
+  await p.screenshot({ path: EKRAN + '/5-tanimlar.png' });
+  await p.click('#tanimSekmeler button[data-s=kullanici]');
+  await p.fill('.yeni-satir [data-alan=kullaniciAdi]', 'ahmet');
+  await p.fill('.yeni-satir [data-alan=adSoyad]', 'Ahmet Y');
+  await p.fill('.yeni-satir [data-alan=sifre]', 'abc123');
+  await p.click('.yeni-satir [data-kaydet]');
+  await p.waitForSelector('.tanim-tablo tr[data-anahtar="ahmet"]');
+  await p.click('#sekmeler a[data-ekran=liste]');
+
+  // ---- Excel (ExcelJS yerel kopyadan; EXCELJS_PATH verilmezse atlanır) ----
+  if (process.env.EXCELJS_PATH) {
+    await p.route('https://cdn.jsdelivr.net/**', r => r.fulfill({ contentType: 'application/javascript', body: fs.readFileSync(process.env.EXCELJS_PATH, 'utf8') }));
+    await p.click('#excelBtn');
+    await p.fill('#xRapor', '2026-12-04');
+    await p.fill('#xBas', '2026-11-24');
+    await p.fill('#xBit', '2026-12-31');
+    const [dl] = await Promise.all([p.waitForEvent('download'), p.click('.modal button:has-text("İndir")')]);
+    // Not: headless Chromium Türkçe karakterli indirme adlarını "download" olarak bildirir; ad ayrıca doğrulanır.
+    assert.strictEqual(await p.evaluate(() => PT.Excel.dosyaAdi('2026-12-04')), 'MMU Günlük Takip Planı 04.12.xlsx');
+    await dl.saveAs(EKRAN + '/rapor.xlsx');
+    console.log('Excel kaydedildi: ' + EKRAN + '/rapor.xlsx');
+  } else console.log('(Excel testi atlandı: EXCELJS_PATH yok)');
 
   assert.deepStrictEqual(hatalar, []);
   await b.close();
+  sunucu.close();
   console.log('ARAYÜZ TESTLERİ GEÇTİ');
 })().catch(e => { console.error(e); process.exit(1); });

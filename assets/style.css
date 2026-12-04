@@ -240,3 +240,30 @@ body.cekmece-acik #toastlar { right: calc(min(620px, 96vw) + 20px); }
 .toast.yukleniyor::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border: 2px solid var(--uyari); border-right-color: transparent; border-radius: 50%; animation: don .7s linear infinite; vertical-align: -1px; }
 @keyframes gir { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes don { to { transform: rotate(360deg); } }
+
+/* ================= Tanımlar ================= */
+.tanim-duzen { display: grid; grid-template-columns: 200px 1fr; gap: 24px; padding-top: 18px; align-items: start; }
+#tanimSekmeler { display: flex; flex-direction: column; gap: 2px; position: sticky; top: calc(var(--ust-h) + 18px); }
+#tanimSekmeler button { text-align: left; border: 0; background: none; padding: 8px 12px; border-radius: 8px; cursor: pointer; color: var(--metin-2); }
+#tanimSekmeler button:hover { background: var(--panel-2); color: var(--metin); }
+#tanimSekmeler button.aktif { background: var(--panel-2); color: var(--metin); font-weight: 600; }
+.tanim-icerik { background: var(--panel); border: 1px solid var(--cizgi); border-radius: var(--radius); padding: 18px 20px; min-height: 300px; }
+.tanim-icerik .aciklama { margin: 0 0 14px; font-size: 13px; }
+.tanim-ust { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.tanim-tablo { width: 100%; border-collapse: collapse; }
+.tanim-tablo th { text-align: left; font-size: 12px; color: var(--metin-2); font-weight: 550; padding: 6px; border-bottom: 1px solid var(--cizgi); }
+.tanim-tablo td { padding: 4px 6px; border-bottom: 1px solid var(--cizgi); vertical-align: middle; }
+.tanim-tablo td input, .tanim-tablo td select { padding: 6px 8px; }
+.tanim-tablo tr.yeni-satir td { background: var(--panel-2); }
+.tanim-tablo tr.kirli td { background: rgba(122, 162, 247, .08); }
+.tanim-tablo td.islem { width: 80px; text-align: right; }
+.anahtar { position: relative; display: inline-block; width: 36px; height: 20px; margin: 0; cursor: pointer; }
+.anahtar input { opacity: 0; width: 0; height: 0; }
+.anahtar span { position: absolute; inset: 0; background: var(--cizgi); border-radius: 20px; transition: .15s; }
+.anahtar span::before { content: ''; position: absolute; width: 14px; height: 14px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: .15s; }
+.anahtar input:checked + span { background: var(--vurgu); }
+.anahtar input:checked + span::before { transform: translateX(16px); }
+.anahtar input:disabled + span { opacity: .5; }
+.dar-form { max-width: 380px; }
+.satir-secim { display: flex !important; align-items: center; gap: 6px; color: var(--metin) !important; font-size: 13.5px !important; margin: 0 !important; cursor: pointer; }
+.satir-secim input { width: auto; }
