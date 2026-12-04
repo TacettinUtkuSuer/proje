@@ -5,6 +5,6 @@
  * (sadece o tarayıcıya kaydedilir).
  */
 window.APP_CONFIG = {
-  API_URL: '',
+  API_URL: 'https://script.google.com/macros/s/AKfycbxfcpUi4wJ-i4cglwVIETBsEGzz0iVyqDkJB_KToNPMaH89OEdf2IYjhmMwukKUZ72e2g/exec',
   VERSION: '1.0.0'
 };
