@@ -32,7 +32,7 @@
   // ---- Giriş ----
   function girisGoster() {
     PT.$$('.ekran').forEach(function (e) { e.classList.add('gizli'); });
-    ['cikisBtn', 'sekmeler', 'ustAraclar'].forEach(function (x) { $(x).classList.add('gizli'); });
+    ['cikisBtn', 'sekmeler', 'ustAraclar', 'filtreCubugu'].forEach(function (x) { $(x).classList.add('gizli'); });
     $('kullaniciAdi').textContent = '';
     if (PT.Cekmece && PT.Cekmece.acik) { PT.Cekmece.kirli = false; PT.Cekmece.kapat(); }
     $('girisEkrani').classList.remove('gizli');
@@ -95,6 +95,7 @@
     PT.$$('#sekmeler a').forEach(function (a) { a.classList.toggle('aktif', a.dataset.ekran === ad); });
     Object.keys(ekranlar).forEach(function (k) { if (k === ad) { if (ekranlar[k].goster) ekranlar[k].goster(); } });
     document.body.dataset.ekran = ad;
+    $('filtreCubugu').classList.toggle('gizli', ad === 'tanimlar');
     yukseklikleriGuncelle();
   }
   window.addEventListener('hashchange', function () { if (API.oturum()) ekranDegistir(); });

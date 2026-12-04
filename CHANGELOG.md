@@ -3,6 +3,23 @@
 Biçim: her sürümde **Kurulum gerekiyor mu?** satırı kullanıcının ne yapması gerektiğini söyler
 (bkz. docs/KURULUM.md → "Güncelleme Nasıl Yapılır?").
 
+## v1.0.0 — 2026-12-04 — Faz 5: Gantt, arşiv, yedekleme
+
+**Kurulum gerekiyor mu?** Evet — Apps Script güncellenmeli (docs/KURULUM.md → "Güncelleme Nasıl Yapılır?") ve ardından
+tabloda **Proje Takip → 1) Kurulumu Çalıştır / Güncelle** çalıştırılmalı (zamanlayıcıları kurar; ilk seferde yeni bir izin ister).
+
+### Eklenenler
+- **Gantt ekranı:** gün / hafta / ay ölçeği, hiyerarşi (aç/kapat, liste ile ortak), durum renkli çubuklar, ilk plan (kesikli çerçeve),
+  bağımlılık okları (öncül → bağlı iş), hafta sonu/tatil gölgesi, bugün çizgisi, "Bugüne git". Liste filtreleri Gantt'ta da geçerli.
+  Bitenler / Askıdakiler / İptaller göster-gizle (Askıda ve İptal varsayılan gizli). Çubuğa tıklayınca detay çekmecesi.
+- **Otomatik arşiv:** Bitti/İptal işler 1 ay sonra her gece (02:00) yıllık arşiv dosyasına (`<ad> - ARSIV <yıl>`) notlarıyla birlikte taşınır.
+  Aktif bir işin üst işi veya öncülü olan işler bağlantı kopmasın diye taşınmaz. Arşiv sekmesi 50.000 satırda bölünür.
+- **Arşiv görüntüleme:** Tanımlar → Arşiv (yıl seçimi, arama, salt okunur detay). Excel'de "Arşivdeki işleri de dahil et" seçeneği.
+- **Haftalık Drive yedeği:** her Pazar 03:00, tablonun klasöründeki `Yedekler` klasörüne tarihli kopya; son 12 yedek tutulur. Menüden/ekrandan elle de alınabilir.
+- **Yerel yedek / geri yükleme (JSON):** Tanımlar → Yedekleme. Geri yüklemeden önce otomatik Drive yedeği, önizleme ve "GERİ YÜKLE" yazarak onay.
+- Google Tablo menüsüne "Şimdi Drive'a Yedekle" ve "Şimdi Arşivle".
+- API: `arsivGetir`, `yedekAl`, `yedekGeriYukle`, `driveYedekAl`. Test: `tests/arsiv-yedek.test.js`.
+
 ## v0.4.0 — 2026-12-04 — Faz 4: Tanımlar ekranı ve Excel raporu
 
 **Kurulum gerekiyor mu?** Hayır (backend değişmedi).

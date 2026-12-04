@@ -26,6 +26,7 @@ const ctx={console,JSON,Math,Date:class extends Date{constructor(...a){a.length?
  LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock(){}})},
  SpreadsheetApp:{getActiveSpreadsheet:()=>ss,openById:id=>id==='SSID'?ss:logSS,create:()=>{const s=logSS;return Object.assign(s,{getId:()=>'LOGID'})},flush(){}},
  DriveApp:{getFileById:()=>({getParents:()=>({hasNext:()=>false})})},
+ ScriptApp:{getProjectTriggers:()=>[],newTrigger:()=>{const b={timeBased:()=>b,everyDays:()=>b,atHour:()=>b,onWeekDay:()=>b,create:()=>{}};return b},WeekDay:{SUNDAY:1}},
  ContentService:{createTextOutput:t=>({setMimeType(){return t}}),MimeType:{JSON:1}}};
 vm.createContext(ctx);vm.runInContext(src,ctx);
 const C=ctx;

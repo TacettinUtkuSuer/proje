@@ -74,7 +74,7 @@ module.exports = function (codePath) {
     },
     DriveApp: {
       getFileById: id => { const f = { ad: dosyalar[id] ? dosyalar[id].ad : id, id, tarih: new FakeDate() }; return dosyaApi(f); },
-      getFolderById: () => klasorApi(kok)
+      getFolderById: () => klasorApi(kok), getRootFolder: () => klasorApi(kok)
     },
     ScriptApp: {
       getProjectTriggers: () => tetikler.map(t => ({ getHandlerFunction: () => t })),

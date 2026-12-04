@@ -9,7 +9,8 @@ Tarayıcı (GitHub Pages, statik HTML/CSS/JS)
 Google Apps Script Web App (Code.gs)  — "Ben olarak çalıştır", erişim "Herkes"
    │  oturum doğrulama → LockService → sadece değişen satır
    ▼
-Gizli Google Tablo (ana veri)   +   Yıllık LOG dosyaları (ayrı Google Tablo)
+Gizli Google Tablo (ana veri)   +   Yıllık LOG ve ARSIV dosyaları (ayrı Google Tablolar)   +   Drive/Yedekler
+                                     ▲ Zamanlayıcılar: gunlukArsiv (her gece 02:00), haftalikYedek (Pazar 03:00)
 ```
 
 - **Framework yok, derleme yok.** Yıllarca bağımlılık güncellemesi gerektirmeden çalışması için düz JS.
@@ -64,7 +65,7 @@ Gizli Google Tablo (ana veri)   +   Yıllık LOG dosyaları (ayrı Google Tablo)
 | Askıda | ASKIDA | mor | mor |
 | İptal | IPTAL | mavi | mavi |
 
-### Excel raporu (Faz 4 — kararlar)
+### Excel raporu
 - Dosya: `MMU Günlük Takip Planı GG.AA.xlsx`. Aptos Narrow, metni kaydır.
 - Satır 2: ekipman adları (14 pt kalın), satır 3: kod anlamları (12 pt kalın), satır 4+: her gün bir satır.
 - B: tarih `gg.aa.yyyy` (kalın), C: Türkçe gün adı (otomatik hesaplanır).
@@ -75,25 +76,44 @@ Gizli Google Tablo (ana veri)   +   Yıllık LOG dosyaları (ayrı Google Tablo)
 - Rapor sade: yalnızca tanım + sorumlu (not, parantez açıklaması yok).
 - Geciken iş: bitene kadar bugüne kadar her gün **kırmızı** tekrar yazılır. İptal işler de görünür (mavi).
 - Tarih aralığı: seçilen başlangıçtan 31 Aralık'a (işler aşarsa son işin bitişine) kadar.
+- "İş günü" tipindeki işler hafta sonu/tatil satırlarına yazılmaz (gecikme kırmızıları hariç).
+- Gün bazlı renk algoritması `js/excel.js → X.isGunleri`: gecikme başlangıcı = min(ilkBitis, bitis); bitmemiş işte bu gün rapor tarihinden
+  önceyse o günden rapor tarihine kadar kırmızı. Bitmiş işte ilkBitis ≤ gün < gercekBitis kırmızı, diğerleri yeşil.
+  Ekipmanı seçilmemiş işler rapora girmez. Liste filtreleri rapora uygulanmaz.
 
-### Arşiv ve yedek (Faz 5 — plan)
-- `BITTI` / `IPTAL` işler `durumZamani`'ndan 1 ay sonra yıllık arşiv dosyasına taşınır (gece tetikleyicisi, kilit altında).
-- Haftalık Drive yedeği `Yedekler` klasörüne; son 12 hafta tutulur.
-- Lokal JSON yedek/geri yükleme: geri yüklemeden önce otomatik Drive yedeği + önizleme + onay.
+### Arşiv ve yedek
+- **Arşiv:** `BITTI` / `IPTAL` işler `durumZamani`'ndan 30 gün sonra (`ARSIV_GUN`) her gece `gunlukArsiv` ile, kilit altında,
+  yıllık `<ad> - ARSIV <yıl>` dosyasına (sekmeler `Isler`, `Notlar`; 50.000 satırda `Isler_2`...) taşınır ve ana sekmeden silinir.
+  Aktif kalan bir işin `ustIsId`'si veya `onculId`'si olan işler taşınmaz (zincir/hiyerarşi kopmaz). Arşiv satırlarına `arsivZamani` eklenir.
+  Arayüz arşivi salt okunur gösterir; Excel isteğe bağlı olarak arşivdeki işleri de rapora katar.
+- **Drive yedeği:** `haftalikYedek` her Pazar ana tablonun kopyasını `Yedekler` klasörüne alır; en yeni 12 dosya (`YEDEK_SAKLA`) tutulur, eskiler çöp kutusuna gider.
+- **JSON yedek:** `yedekAl` tüm ana sekmeleri (kullanıcı hash'leri dahil) ve ID sayacını döner.
+  `yedekGeriYukle` önce Drive yedeği alır, sonra yedekteki sekmelerin içeriğini değiştirir (boş `Kullanicilar` gelirse mevcutlar korunur),
+  ID sayacını asla geriye almaz. Arayüz önizleme ve "GERİ YÜKLE" yazılı onay ister.
 
 ## Performans ilkeleri
 - Okuma: her sekme tek `getDisplayValues()` çağrısıyla. Yazma: sadece değişen satır (`setValues` tek satır).
 - Notlar ayrı sekmede (iş satırı şişmez); log alan bazlı ve ana dosyanın dışında (yıllık dosya).
-- İstemci: önbellekten anında gösterim + `veriSurumu` ile hafif tazelik kontrolü (Faz 2). ExcelJS yalnızca export anında yüklenir (Faz 4).
+- İstemci: önbellekten anında gösterim + `veriSurumu` ile hafif tazelik kontrolü (60 sn + pencere odağı). ExcelJS yalnızca export anında yüklenir.
+- Kilit süreleri istemcide sunucu saatine göre hesaplanır (`S.saatFarki`).
+- Ana dosyayı küçük tutan üç mekanizma: notlar ayrı sekme, log yıllık ayrı dosya, eski işler yıllık arşiv dosyası.
+
+## Arayüz mimarisi
+- Tek sayfa, hash ile ekran: `#liste`, `#gantt`, `#tanimlar`. Ekran modülleri `PT.ekranEkle(ad, {baslat, goster, veriDegisti})` ile kaydolur.
+- Global ad alanı `window.PT`: `PT.S` (veri deposu), `PT.UI`, `PT.T` (tarih), `PT.Filtre`, `PT.Agac`, `PT.Liste`, `PT.Cekmece`, `PT.Islem`,
+  `PT.Tanimlar`, `PT.Excel`, `PT.Gantt`, `PT.Arsiv`. Betik sırası `index.html`'de; `app.js` ekranlardan önce yüklenir, başlangıç `DOMContentLoaded`'da.
+- Veri akışı: `PT.S.veri` (sunucudan `hepsiniGetir`) → `S.indeksle()` (isMap, cocuklar, bagli, notMap, ad haritaları) → `S.dinle` ile ekranlar yeniden çizilir.
+  Yazma: API → `S.yazmaSonrasi(y, uygula)`; araya başka yazma girdiyse (`veriSurumu` atladıysa) tam veri tazelenir.
+- ESC davranışı tek yerde: `PT.UI.escEkle` yığını (en son açılan pencere/menü/çekmece kapanır).
+- Liste ve Gantt aynı filtreyi (`PT.Filtre.d`, localStorage `pt_filtre`) ve aç/kapa durumunu (`pt_kapali`) kullanır.
+- localStorage anahtarları: `pt_oturum`, `pt_api_url`, `pt_veri` (önbellek), `pt_tema`, `pt_filtre`, `pt_kapali`, `pt_siralama`, `pt_gantt`, `pt_excel`, `pt_tanim_sekme`.
 
 ## Dosyalar
 | Dosya | Görev |
 |---|---|
-| `apps-script/Code.gs` | Tüm backend: API, auth, tarih motoru, log, kurulum menüsü |
-| `index.html` | Tek sayfa |
-| `js/config.js` | `API_URL`, `VERSION` |
-| `js/api.js` | `API.istek(islem, veri)`, oturum saklama |
-| `js/app.js` | Ekranlar, toast, tema |
+| `apps-script/Code.gs` | Tüm backend: API, auth, tarih motoru, log, arşiv, yedek, zamanlayıcılar, kurulum menüsü |
+| `index.html` | Tek sayfa iskeleti |
+| `js/*.js` | Bkz. README → Dosya Yapısı |
 | `assets/style.css` | CSS değişkenleriyle koyu/açık tema |
 
 ## Sürümleme
@@ -101,5 +121,10 @@ Gizli Google Tablo (ana veri)   +   Yıllık LOG dosyaları (ayrı Google Tablo)
 Git akışı: geliştirme dalında çalışılır, iş bitince `main`'e merge edilir (GitHub Pages `main`'den yayınlar).
 
 ## Test
-`node tests/backend.test.js` — Code.gs'i bellek içi sahte Google Tablo ile çalıştırır (tarih motoru, döngü, hiyerarşi,
-zincirleme kayma, baseline/gerçek bitiş kilidi, çakışma, giriş/oturum, tanımlar). Her backend değişikliğinden sonra çalıştırılmalı.
+- `tests/gas-mock.js`: Code.gs'i Node içinde bellek içi sahte SpreadsheetApp/Drive/Properties/Cache/Lock/ScriptApp ile çalıştırır.
+- `node tests/backend.test.js`: tarih motoru, döngü, hiyerarşi, zincirleme kayma, baseline/gerçek bitiş kilidi, çakışma, giriş/oturum, tanımlar.
+- `node tests/arsiv-yedek.test.js`: arşiv kuralları, Drive yedek saklama, JSON yedek/geri yükleme, ID sayacı.
+- `node tests/ui.test.js`: Playwright ile uçtan uca (giriş, iş ekleme, not, ESC, zincirleme uyarı, hızlı durum, filtreler, tema,
+  tanımlar, Excel, Gantt, arşiv, yedek indir/geri yükle). Ekran görüntüleri `tests/ekran/` (git dışı).
+  Excel adımı için ExcelJS dosyası gerekir: `EXCELJS_PATH=/yol/exceljs.min.js node tests/ui.test.js`.
+Her değişiklikten sonra üçü de çalıştırılmalı.

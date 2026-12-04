@@ -16,11 +16,14 @@
 // =====================================================================
 // AYARLAR
 // =====================================================================
-var APP_VERSION = '0.4.0';
+var APP_VERSION = '1.0.0';
 var TZ = 'Europe/Istanbul';
 var DUZELTME_SURESI_SAAT = 8;                 // İlk plan ve gerçek bitiş bu süre sonunda kilitlenir
 var OTURUM_SURESI_GUN = 30;                   // Oturum (token) geçerlilik süresi
 var LOG_SATIR_LIMITI = 50000;                 // Log sekmesi bu sayıya ulaşınca Log_2, Log_3... açılır
+var ARSIV_SATIR_LIMITI = 50000;               // Arşiv sekmesi bu sayıya ulaşınca Isler_2... açılır
+var ARSIV_GUN = 30;                           // Bitti/İptal işler bu kadar gün sonra arşive taşınır
+var YEDEK_SAKLA = 12;                         // Drive'da tutulacak en fazla yedek sayısı
 var HASH_TUR = 300;                           // Şifre hash tekrar sayısı
 var ILK_IS_ID = 100000;                       // İlk iş ID'si 100001 olur (6 hane, 0 ile başlamaz)
 var SON_IS_ID = 999999;
@@ -120,7 +123,11 @@ var ISLEMLER = {
   notEkle:         { yazma: true, fn: function (v, k) { return notEkle_(v, k); } },
   tanimKaydet:     { yazma: true, fn: function (v, k) { return tanimKaydet_(v, k); } },
   kullaniciKaydet: { yazma: true, fn: function (v, k) { return kullaniciKaydet_(v, k); } },
-  sifreDegistir:   { yazma: true, fn: function (v, k) { return sifreDegistir_(v, k); } }
+  sifreDegistir:   { yazma: true, fn: function (v, k) { return sifreDegistir_(v, k); } },
+  arsivGetir:      { fn: function (v) { return arsivGetir_(v); } },
+  yedekAl:         { fn: function (v, k) { return yedekAl_(k); } },
+  yedekGeriYukle:  { yazma: true, fn: function (v, k) { return yedekGeriYukle_(v, k); } },
+  driveYedekAl:    { fn: function () { return { yedek: driveYedek_('ELLE') }; } }
 };
 
 function istekIsle_(istek) {
@@ -878,6 +885,8 @@ function onOpen() {
     .addItem('2) Yönetici Ekle / Şifre Sıfırla', 'menuYoneticiEkle')
     .addSeparator()
     .addItem('Resmi Tatilleri Yükle (eksikleri ekler)', 'menuTatilYukle')
+    .addItem('Şimdi Drive\'a Yedekle', 'menuYedekle')
+    .addItem('Şimdi Arşivle (1 aydan eski Bitti/İptal)', 'menuArsivle')
     .addItem('Sürüm Bilgisi', 'menuSurum')
     .addToUi();
 }
@@ -969,6 +978,7 @@ function kurulum_() {
     p.setProperty('TATIL_YUKLENDI', 'EVET');
     rapor.push('+ ' + n + ' resmi tatil günü yüklendi (2026-2030).');
   }
+  zamanlayicilariKur_().forEach(function (r) { rapor.push(r); });
   if (!rapor.length) rapor.push('Tüm sekmeler güncel, değişiklik gerekmedi.');
   return rapor;
 }
@@ -1001,4 +1011,227 @@ function tatilleriYukle_() {
     t.sh.getRange(bas, 1, satirlar.length, t.sutunSayisi).setNumberFormat('@').setValues(satirlar);
   }
   return eklenecek.length;
+}
+
+
+// =====================================================================
+// ZAMANLAYICILAR (Trigger): günlük arşiv, haftalık Drive yedeği
+// =====================================================================
+function zamanlayicilariKur_() {
+  var mevcut = ScriptApp.getProjectTriggers().map(function (t) { return t.getHandlerFunction(); });
+  var rapor = [];
+  if (mevcut.indexOf('gunlukArsiv') < 0) {
+    ScriptApp.newTrigger('gunlukArsiv').timeBased().everyDays(1).atHour(2).create();
+    rapor.push('+ Günlük arşiv zamanlayıcısı kuruldu (her gece 02:00-03:00).');
+  }
+  if (mevcut.indexOf('haftalikYedek') < 0) {
+    ScriptApp.newTrigger('haftalikYedek').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(3).create();
+    rapor.push('+ Haftalık Drive yedeği zamanlayıcısı kuruldu (her Pazar 03:00-04:00).');
+  }
+  return rapor;
+}
+
+/** Zamanlayıcı: her gece */
+function gunlukArsiv() {
+  var n = kilitle_(function () { return arsivle_(ARSIV_GUN); });
+  if (n) veriSurumuArtir_();
+  return n;
+}
+
+/** Zamanlayıcı: her hafta */
+function haftalikYedek() { return driveYedek_('HAFTALIK'); }
+
+function menuYedekle() {
+  var ad = driveYedek_('ELLE');
+  SpreadsheetApp.getUi().alert('Yedek', '"' + ad + '" oluşturuldu (Drive > Yedekler klasörü).', SpreadsheetApp.getUi().ButtonSet.OK);
+}
+function menuArsivle() {
+  var n = gunlukArsiv();
+  SpreadsheetApp.getUi().alert('Arşiv', n + ' iş arşive taşındı.', SpreadsheetApp.getUi().ButtonSet.OK);
+}
+
+// =====================================================================
+// DRIVE YEDEĞİ
+// =====================================================================
+function anaKlasor_() {
+  var p = DriveApp.getFileById(ss_().getId()).getParents();
+  return p.hasNext() ? p.next() : DriveApp.getRootFolder();
+}
+
+/** Ana tablonun tarihli kopyasını "Yedekler" klasörüne alır; en yeni YEDEK_SAKLA adet tutulur. */
+function driveYedek_(etiket) {
+  var ana = ss_();
+  var ust = anaKlasor_();
+  var it = ust.getFoldersByName('Yedekler');
+  var klasor = it.hasNext() ? it.next() : ust.createFolder('Yedekler');
+  var onek = ana.getName() + ' - YEDEK ';
+  var ad = onek + Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd_HHmm') + (etiket ? ' ' + etiket : '');
+  SpreadsheetApp.flush();
+  DriveApp.getFileById(ana.getId()).makeCopy(ad, klasor);
+  var liste = [], f = klasor.getFiles();
+  while (f.hasNext()) { var x = f.next(); if (x.getName().indexOf(onek) === 0) liste.push(x); }
+  liste.sort(function (a, b) { return b.getDateCreated() - a.getDateCreated(); });
+  liste.slice(YEDEK_SAKLA).forEach(function (x) { x.setTrashed(true); });
+  return ad;
+}
+
+// =====================================================================
+// ARŞİV (her yıl ayrı Google Tablo: "<ad> - ARSIV <yıl>", sekmeler Isler/Notlar)
+// =====================================================================
+function dosyaTablo_(dosya, ad, basliklar) {
+  var sh = dosya.getSheetByName(ad);
+  if (!sh) {
+    var bos = dosya.getSheets().length === 1 && dosya.getSheets()[0].getLastRow() === 0 && !dosya.getSheetByName('Isler') && !dosya.getSheetByName('Notlar');
+    sh = bos ? dosya.getSheets()[0] : dosya.insertSheet(ad);
+    sh.setName(ad);
+  }
+  var son = sh.getLastColumn();
+  var mevcut = son ? sh.getRange(1, 1, 1, son).getDisplayValues()[0] : [];
+  var eksik = basliklar.filter(function (b) { return b && mevcut.indexOf(b) < 0; });
+  if (eksik.length) {
+    var dolu = 0;
+    for (var i = 0; i < mevcut.length; i++) if (mevcut[i] !== '') dolu = i + 1;
+    sh.getRange(1, dolu + 1, 1, eksik.length).setValues([eksik]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  var sutun = sh.getLastColumn();
+  var b2 = sh.getRange(1, 1, 1, sutun).getDisplayValues()[0], idx = {};
+  for (var j = 0; j < b2.length; j++) if (b2[j]) idx[b2[j]] = j;
+  return { sh: sh, ad: ad, basliklar: b2, idx: idx, sutunSayisi: sutun };
+}
+
+function arsivDosyasi_(yil, olustur) {
+  var p = PropertiesService.getScriptProperties();
+  var id = p.getProperty('ARSIV_DOSYA_' + yil);
+  if (id) { try { return SpreadsheetApp.openById(id); } catch (e) { /* yeniden oluştur */ } }
+  if (!olustur) return null;
+  var ana = ss_();
+  var dosya = SpreadsheetApp.create(ana.getName() + ' - ARSIV ' + yil);
+  try { DriveApp.getFileById(dosya.getId()).moveTo(anaKlasor_()); } catch (e) { /* kökte kalır */ }
+  p.setProperty('ARSIV_DOSYA_' + yil, dosya.getId());
+  return dosya;
+}
+
+/** Satırları (nesne) arşiv sekmesine ekler; sekme dolarsa Ad_2, Ad_3... */
+function arsivEkle_(dosya, ad, basliklar, nesneler) {
+  if (!nesneler.length) return;
+  var t = dosyaTablo_(dosya, ad, basliklar);
+  var no = 1;
+  while (t.sh.getLastRow() + nesneler.length > ARSIV_SATIR_LIMITI) { no++; t = dosyaTablo_(dosya, ad + '_' + no, basliklar); }
+  var satirlar = nesneler.map(function (o) { return satirDizisi_(t, o, null); });
+  t.sh.getRange(t.sh.getLastRow() + 1, 1, satirlar.length, t.sutunSayisi).setNumberFormat('@').setValues(satirlar);
+}
+
+/** Ana sekmeden satırları siler (bitişik blokları tek seferde, aşağıdan yukarı). */
+function satirlariSil_(sh, satirNolari) {
+  var s = satirNolari.slice().sort(function (a, b) { return b - a; });
+  var i = 0;
+  while (i < s.length) {
+    var bas = s[i], adet = 1;
+    while (i + adet < s.length && s[i + adet] === bas - adet) adet++;
+    sh.deleteRows(bas - adet + 1, adet);
+    i += adet;
+  }
+}
+
+/**
+ * Bitti/İptal olup "gun" günden eski işleri arşive taşır. Hâlâ aktif bir işin üst işi veya öncülü olan işler taşınmaz
+ * (bağlantı kopmasın). Taşınan işlerin notları da taşınır. Kilit altında çağrılır.
+ */
+function arsivle_(gun) {
+  var t = tablo_('Isler');
+  var isler = satirlariOku_(t);
+  var simdiMs = zamanMs_(simdi_()), sinir = gun * 86400000;
+  var aday = {};
+  isler.forEach(function (x) {
+    if ((x.durum === 'BITTI' || x.durum === 'IPTAL') && zamanMs_(x.durumZamani) && simdiMs - zamanMs_(x.durumZamani) >= sinir) aday[x.id] = true;
+  });
+  var degisti = true;
+  while (degisti) {
+    degisti = false;
+    isler.forEach(function (x) {
+      if (aday[x.id]) return;
+      [x.ustIsId, x.baslangicTipi === 'ONCUL' ? x.onculId : ''].forEach(function (r) { if (r && aday[r]) { delete aday[r]; degisti = true; } });
+    });
+  }
+  var tasinacak = isler.filter(function (x) { return aday[x.id]; });
+  if (!tasinacak.length) return 0;
+  var simdi = simdi_(), yil = simdi.slice(0, 4);
+  var dosya = arsivDosyasi_(yil, true);
+  var nt = tablo_('Notlar');
+  var notlar = satirlariOku_(nt).filter(function (n) { return aday[n.isId]; });
+  arsivEkle_(dosya, 'Isler', t.basliklar.concat(['arsivZamani']), tasinacak.map(function (x) { var o = temiz_(x); o.arsivZamani = simdi; return o; }));
+  arsivEkle_(dosya, 'Notlar', nt.basliklar, notlar.map(temiz_));
+  satirlariSil_(nt.sh, notlar.map(function (n) { return n._satir; }));
+  satirlariSil_(t.sh, tasinacak.map(function (x) { return x._satir; }));
+  logYaz_(tasinacak.map(function (x) { return [simdi, 'sistem', 'ARSIV', 'Isler', x.id, 'arsiv', '', 'ARSIV ' + yil]; }));
+  return tasinacak.length;
+}
+
+/** veri.yil yoksa arşiv yıllarını, varsa o yılın arşivlenmiş işlerini ve notlarını döner. */
+function arsivGetir_(veri) {
+  var p = PropertiesService.getScriptProperties().getProperties();
+  var yillar = Object.keys(p).filter(function (k) { return k.indexOf('ARSIV_DOSYA_') === 0; }).map(function (k) { return k.slice(12); }).sort();
+  if (!veri.yil) return { yillar: yillar };
+  var dosya = arsivDosyasi_(String(veri.yil), false);
+  if (!dosya) return { yillar: yillar, isler: [], notlar: [] };
+  var oku = function (onek) {
+    var sonuc = [];
+    dosya.getSheets().forEach(function (sh) {
+      var ad = sh.getName();
+      if (ad !== onek && ad.indexOf(onek + '_') !== 0) return;
+      sonuc = sonuc.concat(satirlariOku_(dosyaTablo_(dosya, ad, [])).map(temiz_));
+    });
+    return sonuc;
+  };
+  return { yillar: yillar, isler: oku('Isler'), notlar: oku('Notlar') };
+}
+
+// =====================================================================
+// YEREL YEDEK (JSON) ve GERİ YÜKLEME
+// =====================================================================
+function yedekAl_(kullanici) {
+  var sekmeler = {};
+  for (var ad in SEMA) sekmeler[ad] = satirlariOku_(tablo_(ad)).map(temiz_);
+  return {
+    yedek: {
+      meta: { uygulama: 'Proje Takip', surum: APP_VERSION, semaSurumu: 1, zaman: simdi_(), kullanici: kullanici.kullaniciAdi },
+      ozellikler: { IS_ID_SAYAC: PropertiesService.getScriptProperties().getProperty('IS_ID_SAYAC') },
+      sekmeler: sekmeler
+    }
+  };
+}
+
+/**
+ * JSON yedekten geri yükler. ÖNCE otomatik Drive yedeği alınır. Yedekte bulunan sekmelerin içeriği yedektekiyle değiştirilir;
+ * Kullanicilar boşsa mevcut kullanıcılar korunur. Kilit altında çağrılır.
+ */
+function yedekGeriYukle_(veri, kullanici) {
+  var y = veri.yedek;
+  if (!y || !y.meta || y.meta.uygulama !== 'Proje Takip' || !y.sekmeler) throw new Hata('GECERSIZ_YEDEK', 'Bu dosya geçerli bir Proje Takip yedeği değil.');
+  if (!Array.isArray(y.sekmeler.Isler)) throw new Hata('GECERSIZ_YEDEK', 'Yedekte iş listesi yok.');
+  var onceki = driveYedek_('GERI_YUKLEME_ONCESI');
+  var sayilar = {};
+  for (var ad in SEMA) {
+    var liste = y.sekmeler[ad];
+    if (!Array.isArray(liste)) continue;
+    if (ad === 'Kullanicilar' && !liste.length) continue;
+    var t = tablo_(ad);
+    var son = t.sh.getLastRow();
+    if (son >= 2) t.sh.getRange(2, 1, son - 1, t.sutunSayisi).clearContent();
+    if (liste.length) {
+      var satirlar = liste.map(function (o) { return satirDizisi_(t, o, null); });
+      t.sh.getRange(2, 1, satirlar.length, t.sutunSayisi).setNumberFormat('@').setValues(satirlar);
+    }
+    sayilar[ad] = liste.length;
+  }
+  var p = PropertiesService.getScriptProperties();
+  var m = parseInt(p.getProperty('IS_ID_SAYAC') || String(ILK_IS_ID), 10);
+  (y.sekmeler.Isler || []).forEach(function (x) { var n = parseInt(x.id, 10); if (n > m && n <= SON_IS_ID) m = n; });
+  var yedekSayac = parseInt((y.ozellikler || {}).IS_ID_SAYAC || '0', 10);
+  if (yedekSayac > m && yedekSayac <= SON_IS_ID) m = yedekSayac;
+  p.setProperty('IS_ID_SAYAC', String(m));
+  kullaniciOnbellekTemizle_();
+  logYaz_([[simdi_(), kullanici.kullaniciAdi, 'GERI_YUKLEME', '*', '', 'yedek', onceki, (y.meta.zaman || '') + ' / ' + JSON.stringify(sayilar)]]);
+  return { sayilar: sayilar, oncekiYedek: onceki };
 }

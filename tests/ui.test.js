@@ -151,6 +151,41 @@ const sunucu = http.createServer((q, r) => {
     console.log('Excel kaydedildi: ' + EKRAN + '/rapor.xlsx');
   } else console.log('(Excel testi atlandı: EXCELJS_PATH yok)');
 
+  // ---- Gantt ----
+  await p.click('#sekmeler a[data-ekran=gantt]');
+  await p.waitForSelector('.g-satir[data-id]');
+  assert.ok(await p.locator('.g-oklar path[d]').count() >= 1, 'bağımlılık oku çizilmeli');
+  await p.screenshot({ path: EKRAN + '/6-gantt.png' });
+  await p.click('.g-satir[data-id="' + c.id + '"] .ac-kapa');
+  await p.waitForFunction(() => !document.querySelector('.g-satir[data-id="100004"]'));
+  await p.click('.g-satir[data-id="' + c.id + '"] .ac-kapa');
+  await p.click('.g-satir[data-id="' + a.id + '"] .g-ad');
+  await p.waitForSelector('#cekmece.acik');
+  await p.keyboard.press('Escape');
+  await p.click('[data-olcek=hafta]');
+  await p.screenshot({ path: EKRAN + '/7-gantt-hafta.png' });
+
+  // ---- Arşiv ve yedek ----
+  assert.ok(g.ctx.arsivle_(0) >= 1, 'biten iş arşivlenmeli'); // 0 gün eşiği: oturum süresini aşmamak için saat ilerletilmiyor
+  await p.click('#sekmeler a[data-ekran=tanimlar]');
+  await p.click('#tanimSekmeler button[data-s=arsiv]');
+  await p.waitForSelector('#arsivListe tr[data-id]');
+  await p.click('#arsivListe tr[data-id]');
+  await p.waitForSelector('#cekmece.acik .c-id:has-text("Arşiv")');
+  await p.screenshot({ path: EKRAN + '/8-arsiv.png' });
+  await p.keyboard.press('Escape');
+  await p.click('#tanimSekmeler button[data-s=yedek]');
+  const [yd] = await Promise.all([p.waitForEvent('download'), p.click('#yedekIndir')]);
+  const yedekYol = EKRAN + '/yedek.json';
+  await yd.saveAs(yedekYol);
+  assert.strictEqual(JSON.parse(fs.readFileSync(yedekYol, 'utf8')).meta.uygulama, 'Proje Takip');
+  await p.setInputFiles('#yedekDosya', yedekYol);
+  await p.waitForSelector('.modal:has-text("GERİ YÜKLE")');
+  await p.fill('#gyOnay', 'geri yükle');
+  await p.click('.modal button:has-text("Geri Yükle")');
+  await p.waitForSelector('.toast:has-text("Geri yükleme tamamlandı")');
+  await p.click('#sekmeler a[data-ekran=liste]');
+
   assert.deepStrictEqual(hatalar, []);
   await b.close();
   sunucu.close();

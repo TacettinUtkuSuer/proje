@@ -1,6 +1,6 @@
 # Veri Şeması (Google Sheets)
 
-**Şema sürümü: 1** (uygulama v0.1.0)
+**Şema sürümü: 1** (uygulama v1.0.0 — ana sekmelerde değişiklik yok)
 
 ## Genel kurallar (geriye dönük uyumluluk)
 
@@ -71,9 +71,21 @@ Aynı ekipmanda aynı kod (büyük/küçük harf duyarsız) iki kez aktif olamaz
 
 Dosya adı: `<ana dosya adı> - LOG <yıl>` (ana dosyayla aynı klasörde). Sekmeler `Log`, `Log_2`, … (50.000 satırda bir).
 
-`zaman`, `kullanici`, `islem` (`EKLE`/`GUNCELLE`/`ZINCIR`/`NOT`/`SIFRE`), `tablo`, `kayitId`, `alan`, `eskiDeger`, `yeniDeger`
+`zaman`, `kullanici`, `islem` (`EKLE`/`GUNCELLE`/`ZINCIR`/`NOT`/`SIFRE`/`ARSIV`/`GERI_YUKLEME`), `tablo`, `kayitId`, `alan`, `eskiDeger`, `yeniDeger`
 
 Şifre/salt değerleri loga yazılmaz.
+
+## Arşiv dosyaları (ayrı Google Tablo, yıllık)
+
+Dosya adı: `<ana dosya adı> - ARSIV <yıl>` (arşivlendiği yıl; ana dosyayla aynı klasörde).
+- `Isler` (`Isler_2`, … 50.000 satırda bir): ana `Isler` başlıklarının tamamı + **`arsivZamani`** (sona eklenir).
+- `Notlar` (`Notlar_2`, …): ana `Notlar` başlıkları.
+Arşive taşınan satırlar ana sekmeden silinir (tek fiziksel silme istisnası; veri arşivde korunur, log'a `ARSIV` yazılır).
+
+## Yedekler
+
+- Drive: ana dosyanın klasöründe `Yedekler/` → `<ana dosya adı> - YEDEK yyyy-aa-gg_SSdd <ETİKET>` (`HAFTALIK`, `ELLE`, `GERI_YUKLEME_ONCESI`). En yeni 12 tutulur.
+- JSON (bilgisayara): `{ meta: {uygulama:"Proje Takip", surum, semaSurumu, zaman, kullanici}, ozellikler: {IS_ID_SAYAC}, sekmeler: {Isler:[...], Notlar:[...], ...} }`
 
 ## Script Properties (Apps Script → Proje Ayarları → Komut dosyası özellikleri)
 
@@ -84,6 +96,7 @@ Dosya adı: `<ana dosya adı> - LOG <yıl>` (ana dosyayla aynı klasörde). Sekm
 | VERI_SURUMU | Her yazmada +1 (istemci önbelleği tazeliği) |
 | TATIL_YUKLENDI | İlk tatil yüklemesi yapıldı mı |
 | LOG_DOSYA_<yıl>, LOG_SEKME_<yıl> | Log dosyası ID ve aktif sekme |
+| ARSIV_DOSYA_<yıl> | Arşiv dosyası ID |
 | OTURUM_<token> | Oturum kaydı `{k: kullanıcı, b: bitiş ms}` |
 
 ## Şema geçmişi
@@ -91,3 +104,4 @@ Dosya adı: `<ana dosya adı> - LOG <yıl>` (ana dosyayla aynı klasörde). Sekm
 | Şema | Uygulama | Değişiklik |
 |---|---|---|
 | 1 | v0.1.0 | İlk şema |
+| 1 | v1.0.0 | Ana sekmeler aynı; arşiv dosyaları (`arsivZamani` sütunu) ve yedek biçimi eklendi |
