@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="tr" data-tema="koyu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Proje Takip</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <script>
+    // Tema, sayfa çizilmeden önce uygulanır (yanıp sönmeyi önler)
+    document.documentElement.setAttribute('data-tema', localStorage.getItem('pt_tema') || 'koyu');
+  </script>
+</head>
+<body>
+  <header class="ust">
+    <span class="logo">Proje Takip</span>
+    <span class="bosluk"></span>
+    <span class="kullanici" id="kullaniciAdi"></span>
+    <button class="btn" id="temaBtn" title="Koyu / Açık tema">Tema</button>
+    <button class="btn gizli" id="cikisBtn">Çıkış Yap</button>
+  </header>
+
+  <main>
+    <!-- GİRİŞ -->
+    <section class="kart gizli" id="girisEkrani">
+      <h1>Giriş</h1>
+      <p class="alt">Yönetici hesabınızla giriş yapın.</p>
+      <form id="girisForm" autocomplete="on">
+        <div id="apiAlani" class="gizli">
+          <label for="apiUrl">API adresi (Apps Script Web App URL)</label>
+          <input type="url" id="apiUrl" placeholder="https://script.google.com/macros/s/.../exec">
+        </div>
+        <label for="kAdi">Kullanıcı adı</label>
+        <input type="text" id="kAdi" autocomplete="username" required>
+        <label for="sifre">Şifre</label>
+        <input type="password" id="sifre" autocomplete="current-password" required>
+        <button class="btn birincil" type="submit" id="girisBtn">Giriş Yap</button>
+      </form>
+    </section>
+
+    <!-- ANA (1. faz: bağlantı özeti) -->
+    <section class="kart genis gizli" id="anaEkran">
+      <h1>Bağlantı başarılı</h1>
+      <p class="alt">Kurulum doğru çalışıyor. İş listesi, Gantt ve Tanımlar ekranları sonraki sürümlerde eklenecek.</p>
+      <div class="istatistik" id="istatistik"></div>
+      <button class="btn" id="yenileBtn" style="margin-top:16px">Verileri Yenile</button>
+    </section>
+  </main>
+
+  <footer>
+    <span id="apiSurum"></span>
+    <span>Proje Takip <b id="surum"></b></span>
+  </footer>
+
+  <div id="toastlar"></div>
+
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

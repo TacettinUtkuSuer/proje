@@ -1,0 +1,95 @@
+/* Proje Takip — temel stil. Varsayılan koyu tema; [data-tema="acik"] açık tema. */
+:root {
+  --bg: #1b1f27;
+  --panel: #232833;
+  --panel-2: #2a303c;
+  --cizgi: #343b49;
+  --metin: #e6e4df;
+  --metin-2: #a3a8b3;
+  --vurgu: #7aa2f7;
+  --vurgu-metin: #10131a;
+  --hata: #e06c75;
+  --basari: #7fbf8e;
+  --uyari: #d8b45a;
+  --golge: 0 8px 24px rgba(0, 0, 0, .35);
+  --radius: 10px;
+  /* Durum renkleri (rozet) */
+  --d-bitti: #6fb383; --d-devam: #d4b04c; --d-baslanmadi: #9aa0aa; --d-gecikti: #e07a7a;
+  --d-askida: #a98bd6; --d-iptal: #6f9fd8;
+}
+[data-tema="acik"] {
+  --bg: #f5f5f2;
+  --panel: #ffffff;
+  --panel-2: #f0f1f3;
+  --cizgi: #dfe1e6;
+  --metin: #1f2329;
+  --metin-2: #5f6672;
+  --vurgu: #3b6fd8;
+  --vurgu-metin: #ffffff;
+  --golge: 0 8px 24px rgba(0, 0, 0, .08);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg); color: var(--metin);
+  font: 14px/1.5 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  display: flex; flex-direction: column; min-height: 100vh;
+}
+button, input { font: inherit; color: inherit; }
+.gizli { display: none !important; }
+
+/* Üst menü */
+.ust {
+  position: sticky; top: 0; z-index: 10;
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 20px; background: var(--panel); border-bottom: 1px solid var(--cizgi);
+}
+.ust .logo { font-weight: 600; letter-spacing: .2px; }
+.ust .bosluk { flex: 1; }
+.ust .kullanici { color: var(--metin-2); }
+
+.btn {
+  border: 1px solid var(--cizgi); background: var(--panel-2); border-radius: 8px;
+  padding: 7px 14px; cursor: pointer; transition: background .15s, border-color .15s;
+}
+.btn:hover { border-color: var(--vurgu); }
+.btn.birincil { background: var(--vurgu); color: var(--vurgu-metin); border-color: var(--vurgu); font-weight: 600; }
+.btn:disabled { opacity: .6; cursor: wait; }
+
+main { flex: 1; padding: 32px 20px; }
+
+/* Kart */
+.kart {
+  max-width: 420px; margin: 6vh auto 0; background: var(--panel); border: 1px solid var(--cizgi);
+  border-radius: var(--radius); padding: 28px; box-shadow: var(--golge);
+}
+.kart.genis { max-width: 760px; margin-top: 0; }
+.kart h1 { font-size: 20px; margin: 0 0 4px; }
+.kart p.alt { margin: 0 0 20px; color: var(--metin-2); }
+label { display: block; font-size: 12px; color: var(--metin-2); margin: 14px 0 6px; }
+input[type=text], input[type=password], input[type=url] {
+  width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--cizgi);
+  background: var(--bg); outline: none;
+}
+input:focus { border-color: var(--vurgu); }
+.kart .btn.birincil { width: 100%; margin-top: 20px; padding: 10px; }
+
+.istatistik { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-top: 16px; }
+.istatistik div { background: var(--panel-2); border: 1px solid var(--cizgi); border-radius: 8px; padding: 12px; }
+.istatistik b { display: block; font-size: 22px; }
+.istatistik span { color: var(--metin-2); font-size: 12px; }
+
+/* Alt bilgi + sürüm */
+footer { padding: 10px 20px; color: var(--metin-2); font-size: 12px; display: flex; justify-content: space-between; border-top: 1px solid var(--cizgi); }
+
+/* Toast bildirimleri */
+#toastlar { position: fixed; right: 20px; bottom: 52px; display: flex; flex-direction: column; gap: 8px; z-index: 100; }
+.toast {
+  background: var(--panel); border: 1px solid var(--cizgi); border-left: 4px solid var(--vurgu);
+  border-radius: 8px; padding: 10px 14px; box-shadow: var(--golge); max-width: 360px;
+  animation: gir .2s ease-out;
+}
+.toast.basari { border-left-color: var(--basari); }
+.toast.hata { border-left-color: var(--hata); }
+.toast.yukleniyor { border-left-color: var(--uyari); }
+@keyframes gir { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
