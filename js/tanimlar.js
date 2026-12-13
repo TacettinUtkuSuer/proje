@@ -6,7 +6,7 @@
 
   var SEKMELER = [
     ['ekipman', 'Ekipmanlar'], ['kod', 'Kod Anlamları'], ['kapsam', 'Kapsamlar'], ['kisi', 'Proje Kişileri'],
-    ['tatil', 'Tatiller'], ['kullanici', 'Sistem Kullanıcıları'], ['arsiv', 'Arşiv'], ['yedek', 'Yedekleme'], ['hesap', 'Hesabım']
+    ['tatil', 'Tatiller'], ['kullanici', 'Sistem Kullanıcıları'], ['iceaktar', 'Excel\'den İçe Aktar'], ['arsiv', 'Arşiv'], ['yedek', 'Yedekleme'], ['hesap', 'Hesabım']
   ];
   D.ekSekmeler = {}; // Faz 5 modülleri buraya kayıt olur: ad -> {ciz(kap)}
 

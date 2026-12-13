@@ -71,7 +71,7 @@ Aynı ekipmanda aynı kod (büyük/küçük harf duyarsız) iki kez aktif olamaz
 
 Dosya adı: `<ana dosya adı> - LOG <yıl>` (ana dosyayla aynı klasörde). Sekmeler `Log`, `Log_2`, … (50.000 satırda bir).
 
-`zaman`, `kullanici`, `islem` (`EKLE`/`GUNCELLE`/`ZINCIR`/`NOT`/`SIFRE`/`ARSIV`/`GERI_YUKLEME`), `tablo`, `kayitId`, `alan`, `eskiDeger`, `yeniDeger`
+`zaman`, `kullanici`, `islem` (`EKLE`/`GUNCELLE`/`ZINCIR`/`NOT`/`SIFRE`/`ARSIV`/`GERI_YUKLEME`/`ICE_AKTAR`), `tablo`, `kayitId`, `alan`, `eskiDeger`, `yeniDeger`
 
 Şifre/salt değerleri loga yazılmaz.
 
@@ -84,7 +84,7 @@ Arşive taşınan satırlar ana sekmeden silinir (tek fiziksel silme istisnası;
 
 ## Yedekler
 
-- Drive: ana dosyanın klasöründe `Yedekler/` → `<ana dosya adı> - YEDEK yyyy-aa-gg_SSdd <ETİKET>` (`HAFTALIK`, `ELLE`, `GERI_YUKLEME_ONCESI`). En yeni 12 tutulur.
+- Drive: ana dosyanın klasöründe `Yedekler/` → `<ana dosya adı> - YEDEK yyyy-aa-gg_SSdd <ETİKET>` (`HAFTALIK`, `ELLE`, `GERI_YUKLEME_ONCESI`, `ICE_AKTARMA_ONCESI`). En yeni 12 tutulur.
 - JSON (bilgisayara): `{ meta: {uygulama:"Proje Takip", surum, semaSurumu, zaman, kullanici}, ozellikler: {IS_ID_SAYAC}, sekmeler: {Isler:[...], Notlar:[...], ...} }`
 
 ## Script Properties (Apps Script → Proje Ayarları → Komut dosyası özellikleri)
@@ -105,3 +105,4 @@ Arşive taşınan satırlar ana sekmeden silinir (tek fiziksel silme istisnası;
 |---|---|---|
 | 1 | v0.1.0 | İlk şema |
 | 1 | v1.0.0 | Ana sekmeler aynı; arşiv dosyaları (`arsivZamani` sütunu) ve yedek biçimi eklendi |
+| 1 | v1.1.0 | Değişiklik yok (içe aktarma mevcut sütunlara yazar) |

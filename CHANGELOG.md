@@ -3,6 +3,32 @@
 Biçim: her sürümde **Kurulum gerekiyor mu?** satırı kullanıcının ne yapması gerektiğini söyler
 (bkz. docs/KURULUM.md → "Güncelleme Nasıl Yapılır?").
 
+## v1.1.0 — 2026-12-13 — Excel'den içe aktarma, rapor biçimi şablona eşitlendi
+
+**Kurulum gerekiyor mu?** Evet. Apps Script güncellenmeli (yeni `iceAktar` işlemi). Bkz. docs/KURULUM.md → "Güncelleme Nasıl Yapılır?".
+Kurulumu yeniden çalıştırmak gerekmez.
+
+### Eklenenler
+- **Excel'den İçe Aktar** (Tanımlar → Excel'den İçe Aktar): elle tutulan eski yönetici Excel'i sisteme alınır.
+  - Dosya tarayıcıda okunur. Ekipmanlar, sistem grupları (çift çizgiden), kod anlamları (başlık ve 3. satırdaki `P1: ...` satırları) ve işler çıkarılır.
+  - Hücredeki her satır bir iştir: `[Kod: ]Tanım[ (not)] - Kişi1, Kişi2`. Ayraç olarak `,` `.` `/` `&` `ve` kabul edilir. `- sahibi yok` sorumlusuz demektir. Parantez içi not olarak eklenir. Boş kod satırları atlanır.
+  - Art arda günlerde aynı sütunda tekrar eden aynı kod+tanım tek iş yapılır; araya yalnızca hafta sonu/tatil girebilir. Hafta sonuna yayılan iş "Takvim günü" olur.
+  - Durum yazı renginden okunur: yeşil Bitti (son yeşil gün = gerçek bitiş), kırmızı gecikmiş (ilk kırmızı gün = ilk plan bitişi), sarı/turuncu Devam, mavi İptal, mor Askıda, siyah Başlanmadı.
+  - **Kişi eşleme:** yinelenen ve yanlış yazılmış isimler yakalanır. Türkçe karakter, büyük/küçük harf, noktalama ve tek harf hataları yok sayılır (`Yigit` → `Yiğit`). Sadece ad yazılmışsa mevcut tam ada bağlanır (`Buğra` → `Buğra Cemil`); soyadla eşleşme yapılmaz.
+    Önce mevcut kişilere, sonra Excel'de daha sık geçen yazılışa bağlanır. Her satır elle değiştirilebilir veya yok sayılabilir. Aynı hedefe yazılan yazılışlar tek kişi olur.
+  - Ekipman eşleme (mevcut / yeni + grup), iş önizleme (seç, tanım ve durum düzelt). Sistemde zaten olan işler (aynı ekipman + kod + tanım) seçilmez.
+  - Sunucu tek kilit altında toplu yazar. Önce tüm satırları doğrular; hata varsa hiçbir şey yazılmaz. Aktarımdan önce otomatik Drive yedeği alınır (`ICE_AKTARMA_ONCESI`). Aynı adlı ekipman, kişi ve kodlar tekrar eklenmez.
+- API: `iceAktar`. Testler: `tests/iceaktar.test.js` ve `ui.test.js` içinde uçtan uca içe aktarma.
+
+### Değişenler
+- **Excel raporu biçimi örnek şablonla eşitlendi:**
+  - Sütun genişlikleri A 8,89, B 10,11, C 9,89, ekipman 35,78. Satır yükseklikleri en az 54,6 / 47,4 / 28,8. Yakınlaştırma %80.
+  - B2 ve B3 açık gri (#D9D9D9). Önceden B2 koyu griydi. B3 artık italik.
+  - Bütün hücreler dikeyde ortalı. Önceden veri hücreleri ve 3. satır üste yaslıydı. Yatayda sola yaslı.
+  - Çizgiler siyah ince. Önceden gri inceydi. 2. ve 3. satırın altı/üstü kalın. Veri satırlarında üst çizgi yok. B–C tarih/gün bloğu tek kutu gibi.
+  - Bilinçli farklar: tarih biçimi `gg.aa.yyyy` (şablonda `aa-gg-yy`) ve dondurma D4 (şablonda D37).
+- Arayüz testi tarayıcı saatini sabitler (gerçek tarihten bağımsız).
+
 ## v1.0.0 — 2026-12-04 — Faz 5: Gantt, arşiv, yedekleme
 
 **Kurulum gerekiyor mu?** Evet — Apps Script güncellenmeli (docs/KURULUM.md → "Güncelleme Nasıl Yapılır?") ve ardından
