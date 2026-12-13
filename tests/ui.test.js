@@ -7,6 +7,17 @@ const KOK = path.join(__dirname, '..');
 const EKRAN = path.join(__dirname, 'ekran');
 fs.mkdirSync(EKRAN, { recursive: true });
 
+// index.html'deki önbellek kırıcı (?v=) config.js'deki sürümle aynı olmalı
+{
+  const html = fs.readFileSync(path.join(KOK, 'index.html'), 'utf8');
+  const surum = /VERSION:\s*'([^']+)'/.exec(fs.readFileSync(path.join(KOK, 'js/config.js'), 'utf8'))[1];
+  const vler = [...html.matchAll(/(?:src|href)="(?:js|assets)\/[^"?]+\?v=([^"]+)"/g)].map(m => m[1]);
+  assert.ok(vler.length >= 15, 'tüm js/css etiketlerinde ?v= olmalı');
+  assert.ok(vler.every(v => v === surum), 'index.html ?v= sürümü (' + [...new Set(vler)] + ') config VERSION (' + surum + ') ile aynı olmalı');
+  assert.ok(!/(?:src|href)="(?:js|assets)\/[^"?]+"/.test(html), '?v= eksik etiket var');
+}
+let gecikme = 0; // ms: isKaydet yanıtını geciktirir (kayıt sürerken koruma testi)
+
 g.saat('2026-12-04T07:00:00Z');
 g.ctx.kurulum_();
 g.ctx.kullaniciYaz_('utku', 'Utku Suer', 'sifre123', 'EVET', 'test');
@@ -45,7 +56,9 @@ const sunucu = http.createServer((q, r) => {
   p.on('pageerror', e => hatalar.push(e.message));
   p.on('console', m => { if (m.type() === 'error') hatalar.push(m.text()); });
   await p.route('https://script.google.com/**', async r => {
-    const y = g.istek(JSON.parse(r.request().postData()));
+    const istek = JSON.parse(r.request().postData());
+    if (gecikme && istek.islem === 'isKaydet') await new Promise(z => setTimeout(z, gecikme));
+    const y = g.istek(istek);
     await r.fulfill({ contentType: 'application/json', body: JSON.stringify(y) });
   });
   // Tarayıcı saati sahte sunucu saatiyle aynı güne sabitlenir (test gerçek tarihten bağımsız olsun)
@@ -78,6 +91,20 @@ const sunucu = http.createServer((q, r) => {
   await p.fill('#cNot', 'Toplantı 10.12 de');
   await p.click('[data-x=notEkle]');
   await p.waitForSelector('.not:has-text("Toplantı")');
+
+  // Kayıt sürerken: düğme kilitli + "Kaydediliyor…", ESC çekmeceyi kapatmaz, bitince normale döner
+  gecikme = 1500;
+  await p.fill('.c-form [name=tanim]', 'Teknik resim yayını (rev)');
+  await p.click('.c-form button[type=submit]');
+  await p.waitForSelector('.c-form button[type=submit]:disabled:has-text("Kaydediliyor")');
+  assert.ok(await p.evaluate(() => API.bekleyenYazma() === 1), 'bekleyen yazma sayılmalı');
+  await p.keyboard.press('Escape');
+  await p.waitForSelector('.toast:has-text("Kayıt sürüyor")');
+  assert.ok(await p.evaluate(() => document.querySelector('#cekmece').classList.contains('acik')), 'kayıt sürerken çekmece kapanmamalı');
+  await p.waitForSelector('.c-form button[type=submit]:not([disabled]):has-text("Kaydet")');
+  gecikme = 0;
+  assert.ok(await p.evaluate(() => API.bekleyenYazma() === 0 && API.olcumler()[0].islem === 'isKaydet' && API.olcumler()[0].hizliYol === true));
+  assert.strictEqual(g.istek({ islem: 'hepsiniGetir', token: tok }).isler.find(x => x.id === '100006').tanim, 'Teknik resim yayını (rev)');
 
   // ESC ile kapat
   await p.keyboard.press('Escape');

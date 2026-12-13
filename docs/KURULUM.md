@@ -40,10 +40,11 @@ Güncelleme yaparken ne yapacağınız en alttaki **"Güncelleme Nasıl Yapılı
 5. Yetki verildikten sonra menüye **tekrar** tıklayın: **Proje Takip → 1) Kurulumu Çalıştır**.
    "Kurulum tamamlandı" mesajı ve oluşturulan sekmelerin listesi görünür.
    Sekmeler: `Isler, Notlar, Ekipmanlar, KodAnlamlari, Kapsamlar, Kisiler, Kullanicilar, Tatiller`.
-   Aynı adımda iki **zamanlayıcı (Trigger)** otomatik kurulur:
+   Aynı adımda üç **zamanlayıcı (Trigger)** otomatik kurulur:
    - `gunlukArsiv` — her gece 02:00-03:00 (1 aydan eski Bitti/İptal işleri arşive taşır)
    - `haftalikYedek` — her Pazar 03:00-04:00 (tablonun kopyasını Drive'da `Yedekler` klasörüne alır)
-   Kontrol: Apps Script editöründe sol menüdeki ⏰ **Tetikleyiciler (Triggers)** sayfasında bu iki satırı görmelisiniz.
+   - `logKuyrugunuTasi` — 10 dakikada bir (kayıt sırasında `LogKuyruk` sekmesine yazılan logları yıllık LOG dosyasına taşır; taşınamazsa kuyrukta bekler, kaybolmaz)
+   Kontrol: Apps Script editöründe sol menüdeki ⏰ **Tetikleyiciler (Triggers)** sayfasında bu üç satırı görmelisiniz.
    Elle kurmanız gerekmez; silinirse "Kurulumu Çalıştır" yeniden kurar.
 6. **Proje Takip → 2) Yönetici Ekle / Şifre Sıfırla**:
    - Kullanıcı adı: ör. `utku` (Türkçe karakter ve boşluk yok)

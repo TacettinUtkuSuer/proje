@@ -16,7 +16,7 @@
 // =====================================================================
 // AYARLAR
 // =====================================================================
-var APP_VERSION = '1.2.0';
+var APP_VERSION = '1.3.0';
 var TZ = 'Europe/Istanbul';
 var DUZELTME_SURESI_SAAT = 8;                 // İlk plan ve gerçek bitiş bu süre sonunda kilitlenir
 var OTURUM_SURESI_GUN = 30;                   // Oturum (token) geçerlilik süresi
@@ -48,6 +48,10 @@ var SEMA = {
   Tatiller: ['tarih', 'ad', 'tip', 'calisilacak', 'aktif']
 };
 var LOG_SEMA = ['zaman', 'kullanici', 'islem', 'tablo', 'kayitId', 'alan', 'eskiDeger', 'yeniDeger'];
+var LOG_KUYRUK = 'LogKuyruk';                 // Ana dosyadaki geçici log kuyruğu (SEMA'da DEĞİL; yedeğe girmez)
+var LOG_TASIMA_PARTI = 5000;                  // Bir taşımada en fazla bu kadar kuyruk satırı işlenir
+var LOG_KUYRUK_UYARI = 2000;                  // Kuyruk bu sayıyı aşarsa Sürüm Bilgisi'nde uyarı gösterilir
+var TATIL_ONBELLEK_SN = 600;                  // Tatil listesi önbellek süresi (saniye)
 
 // Tanım tipleri (tanimKaydet işlemi için)
 var TANIMLAR = {
@@ -137,10 +141,12 @@ function istekIsle_(istek) {
   var veri = istek.veri || {};
   var kullanici = null;
   if (!islem.acik) kullanici = oturumDogrula_(istek.token);
-  var sonuc;
+  var sonuc, bas = Date.now();
   if (islem.yazma) {
-    sonuc = kilitle_(function () { return islem.fn(veri, kullanici, istek.token); });
+    var kilitBas = Date.now(), kilitMs = 0;
+    sonuc = kilitle_(function () { kilitMs = Date.now() - kilitBas; return islem.fn(veri, kullanici, istek.token); });
     sonuc.veriSurumu = veriSurumuArtir_();
+    sonuc.sure = { toplamMs: Date.now() - bas, kilitBeklemeMs: kilitMs };
   } else {
     sonuc = islem.fn(veri, kullanici, istek.token);
   }
@@ -148,12 +154,16 @@ function istekIsle_(istek) {
   return sonuc;
 }
 
+var _kilitte = false; // Bu çalıştırma şu an kilidi tutuyor mu? (log kuyruğu sadece kilit altında yazılır)
 function kilitle_(fn) {
+  if (_kilitte) return fn(); // iç içe çağrı: kilit zaten bizde
   var kilit = LockService.getScriptLock();
   if (!kilit.tryLock(30000)) throw new Hata('MESGUL', 'Sistem şu an meşgul. Lütfen birkaç saniye sonra tekrar deneyin.');
+  _kilitte = true;
   try {
     return fn();
   } finally {
+    _kilitte = false;
     SpreadsheetApp.flush();
     kilit.releaseLock();
   }
@@ -537,49 +547,111 @@ function degisiklikler_(islem, tablo, kayitId, eski, yeni, kullanici, zaman) {
   return satirlar;
 }
 
-/** Log yazar. Hata olursa ana işlemi bozmaz; uyarı metni döner. */
+/**
+ * Log yazar. Hata olursa ana işlemi bozmaz; uyarı metni döner.
+ * Hız için log önce ANA dosyadaki "LogKuyruk" sekmesine (kaydın kendisiyle aynı kilit altında) eklenir;
+ * logKuyrugunuTasi() zamanlayıcısı bunları yıllık LOG dosyasına taşır. Kuyruğa yazılamazsa doğrudan
+ * yıllık dosyaya yazılır (eski yöntem). Böylece log hiçbir durumda kaybolmaz.
+ */
 function logYaz_(satirlar) {
   if (!satirlar || !satirlar.length) return null;
+  if (_kilitte) {
+    try {
+      var k = logKuyrukSekmesi_(true);
+      k.getRange(k.getLastRow() + 1, 1, satirlar.length, LOG_SEMA.length).setNumberFormat('@')
+        .setValues(satirlar.map(function (s) { return s.map(hucre_); }));
+      return null;
+    } catch (e) {
+      console.error('Log kuyruğa yazılamadı, doğrudan yazılıyor: ' + e);
+    }
+  }
   try {
-    var p = PropertiesService.getScriptProperties();
-    var yil = simdi_().slice(0, 4);
-    var dosyaAnahtar = 'LOG_DOSYA_' + yil;
-    var dosya = null;
-    var id = p.getProperty(dosyaAnahtar);
-    if (id) { try { dosya = SpreadsheetApp.openById(id); } catch (e) { dosya = null; } }
-    if (!dosya) {
-      var ana = ss_();
-      dosya = SpreadsheetApp.create(ana.getName() + ' - LOG ' + yil);
-      try {
-        var klasorler = DriveApp.getFileById(ana.getId()).getParents();
-        if (klasorler.hasNext()) DriveApp.getFileById(dosya.getId()).moveTo(klasorler.next());
-      } catch (e) { /* klasöre taşınamazsa Drive kökünde kalır */ }
-      var ilk = dosya.getSheets()[0];
-      ilk.setName('Log');
-      ilk.getRange(1, 1, 1, LOG_SEMA.length).setValues([LOG_SEMA]).setFontWeight('bold');
-      ilk.setFrozenRows(1);
-      p.setProperty(dosyaAnahtar, dosya.getId());
-      p.setProperty('LOG_SEKME_' + yil, 'Log');
-    }
-    var sekmeAdi = p.getProperty('LOG_SEKME_' + yil) || 'Log';
-    var sh = dosya.getSheetByName(sekmeAdi);
-    if (!sh) { sh = dosya.insertSheet(sekmeAdi); sh.getRange(1, 1, 1, LOG_SEMA.length).setValues([LOG_SEMA]).setFontWeight('bold'); sh.setFrozenRows(1); }
-    if (sh.getLastRow() + satirlar.length > LOG_SATIR_LIMITI) {
-      var no = 2, m = sekmeAdi.match(/_(\d+)$/);
-      if (m) no = parseInt(m[1], 10) + 1;
-      sekmeAdi = 'Log_' + no;
-      sh = dosya.getSheetByName(sekmeAdi) || dosya.insertSheet(sekmeAdi);
-      sh.getRange(1, 1, 1, LOG_SEMA.length).setValues([LOG_SEMA]).setFontWeight('bold');
-      sh.setFrozenRows(1);
-      p.setProperty('LOG_SEKME_' + yil, sekmeAdi);
-    }
-    var temizSatirlar = satirlar.map(function (s) { return s.map(hucre_); });
-    sh.getRange(sh.getLastRow() + 1, 1, temizSatirlar.length, LOG_SEMA.length).setNumberFormat('@').setValues(temizSatirlar);
+    logDosyayaYaz_(satirlar, simdi_().slice(0, 4));
     return null;
   } catch (e) {
     console.error('Log yazılamadı: ' + e);
     return 'Kayıt yapıldı ancak log yazılamadı: ' + (e && e.message ? e.message : e);
   }
+}
+
+function logKuyrukSekmesi_(olustur) {
+  var ss = ss_();
+  var sh = ss.getSheetByName(LOG_KUYRUK);
+  if (!sh && olustur) {
+    sh = ss.insertSheet(LOG_KUYRUK);
+    sh.getRange(1, 1, 1, LOG_SEMA.length).setValues([LOG_SEMA]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function logKuyrukSayisi_() {
+  var sh = logKuyrukSekmesi_(false);
+  return sh ? Math.max(0, sh.getLastRow() - 1) : 0;
+}
+
+/**
+ * Zamanlayıcı (10 dk) + gece arşivi + menü: kuyruktaki logları yıllık LOG dosyasına taşır.
+ * Satırlar ANCAK yıllık dosyaya yazıldıktan sonra kuyruktan silinir. Yazma hata verirse satırlar kuyrukta
+ * kalır ve bir sonraki çalışmada tekrar denenir (en kötü durumda bir log iki kez yazılır; asla kaybolmaz).
+ * Taşınan satır sayısını döner.
+ */
+function logKuyrugunuTasi() {
+  if (!logKuyrukSayisi_()) return 0; // boşsa kilit bile alınmaz
+  return kilitle_(function () {
+    var sh = logKuyrukSekmesi_(false);
+    var toplam = 0;
+    while (sh && sh.getLastRow() >= 2 && toplam < LOG_TASIMA_PARTI) {
+      var n = Math.min(sh.getLastRow() - 1, LOG_TASIMA_PARTI - toplam);
+      var satirlar = sh.getRange(2, 1, n, LOG_SEMA.length).getDisplayValues();
+      // Baştan itibaren aynı yıla ait ardışık satırlar tek seferde taşınır
+      var yilOf = function (r) { var y = String(r[0] || '').slice(0, 4); return /^\d{4}$/.test(y) ? y : simdi_().slice(0, 4); };
+      var yil = yilOf(satirlar[0]), m = 1;
+      while (m < satirlar.length && yilOf(satirlar[m]) === yil) m++;
+      logDosyayaYaz_(satirlar.slice(0, m), yil); // hata verirse silme yapılmaz
+      SpreadsheetApp.flush();
+      sh.deleteRows(2, m);
+      toplam += m;
+    }
+    return toplam;
+  });
+}
+
+/** Satırları yıllık LOG dosyasına yazar (dosya/sekme yoksa oluşturur). Hata durumunda istisna fırlatır. */
+function logDosyayaYaz_(satirlar, yil) {
+  var p = PropertiesService.getScriptProperties();
+  var dosyaAnahtar = 'LOG_DOSYA_' + yil;
+  var dosya = null;
+  var id = p.getProperty(dosyaAnahtar);
+  if (id) { try { dosya = SpreadsheetApp.openById(id); } catch (e) { dosya = null; } }
+  if (!dosya) {
+    var ana = ss_();
+    dosya = SpreadsheetApp.create(ana.getName() + ' - LOG ' + yil);
+    try {
+      var klasorler = DriveApp.getFileById(ana.getId()).getParents();
+      if (klasorler.hasNext()) DriveApp.getFileById(dosya.getId()).moveTo(klasorler.next());
+    } catch (e) { /* klasöre taşınamazsa Drive kökünde kalır */ }
+    var ilk = dosya.getSheets()[0];
+    ilk.setName('Log');
+    ilk.getRange(1, 1, 1, LOG_SEMA.length).setValues([LOG_SEMA]).setFontWeight('bold');
+    ilk.setFrozenRows(1);
+    p.setProperty(dosyaAnahtar, dosya.getId());
+    p.setProperty('LOG_SEKME_' + yil, 'Log');
+  }
+  var sekmeAdi = p.getProperty('LOG_SEKME_' + yil) || 'Log';
+  var sh = dosya.getSheetByName(sekmeAdi);
+  if (!sh) { sh = dosya.insertSheet(sekmeAdi); sh.getRange(1, 1, 1, LOG_SEMA.length).setValues([LOG_SEMA]).setFontWeight('bold'); sh.setFrozenRows(1); }
+  if (sh.getLastRow() + satirlar.length > LOG_SATIR_LIMITI) {
+    var no = 2, m = sekmeAdi.match(/_(\d+)$/);
+    if (m) no = parseInt(m[1], 10) + 1;
+    sekmeAdi = 'Log_' + no;
+    sh = dosya.getSheetByName(sekmeAdi) || dosya.insertSheet(sekmeAdi);
+    sh.getRange(1, 1, 1, LOG_SEMA.length).setValues([LOG_SEMA]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    p.setProperty('LOG_SEKME_' + yil, sekmeAdi);
+  }
+  var temizSatirlar = satirlar.map(function (s) { return s.map(hucre_); });
+  sh.getRange(sh.getLastRow() + 1, 1, temizSatirlar.length, LOG_SEMA.length).setNumberFormat('@').setValues(temizSatirlar);
 }
 
 // =====================================================================
@@ -595,6 +667,16 @@ function tatilSet_(tatiller) {
   }
   return s;
 }
+
+/** Tatil kümesi — kısa süreli önbellekli (her kayıtta Tatiller sekmesini okumamak için). */
+function tatilSetiGetir_() {
+  var c = CacheService.getScriptCache();
+  try { var v = c.get('TATIL_SET'); if (v) return JSON.parse(v); } catch (e) { /* önbellek okunamazsa tablodan */ }
+  var s = tatilSet_(satirlariOku_(tablo_('Tatiller')));
+  try { c.put('TATIL_SET', JSON.stringify(s), TATIL_ONBELLEK_SN); } catch (e) { /* çok büyükse önbelleğe alma */ }
+  return s;
+}
+function tatilOnbellekTemizle_() { try { CacheService.getScriptCache().remove('TATIL_SET'); } catch (e) { /* yok say */ } }
 
 function hepsiniGetir_() {
   var oku = function (ad) { return satirlariOku_(tablo_(ad)).map(temiz_); };
@@ -626,17 +708,63 @@ function idListesi_(v) {
     .filter(function (x, i, a) { return a.indexOf(x) === i; }).join(',');
 }
 
+// Hızlı yolda DEĞİŞMEMESİ gereken (tarih/hiyerarşi etkileyen) alanlar
+var IS_TARIH_ALANLARI = ['ustIsId', 'sure', 'gunTipi', 'baslangicTipi', 'baslangic', 'onculId', 'bekleme'];
+
+/** Tek bir satırı ID ile bulur (tüm tabloyu okumadan). Yoksa null. */
+function satirBul_(t, id) {
+  var son = t.sh.getLastRow();
+  if (son < 2 || !id || t.idx.id === undefined) return null;
+  var h = t.sh.getRange(2, t.idx.id + 1, son - 1, 1).createTextFinder(String(id)).matchEntireCell(true).findNext();
+  if (!h) return null;
+  var satir = t.sh.getRange(h.getRow(), 1, 1, t.sutunSayisi).getDisplayValues()[0];
+  var o = { _satir: h.getRow() };
+  for (var b in t.idx) o[b] = satir[t.idx[b]];
+  return String(o.id) === String(id) ? o : null;
+}
+
 /**
  * veri: { is: {id?, ...alanlar}, baseRev, zorla }
  * Sadece gönderilen alanlar değişir (kısmi güncelleme).
+ * Önce HIZLI YOL denenir: mevcut bir işte tarih/hiyerarşi alanları değişmiyorsa sadece o satır (ve varsa öncülü)
+ * okunur. Hesaplanan tarihler mevcutla birebir aynı değilse veya emin olunamazsa hiçbir şey yazmadan
+ * TAM YOLA (tüm tablo + zincir hesabı) dönülür. Sonuç her iki yolda da aynıdır.
  */
 function isKaydet_(veri, kullanici) {
   var gelen = veri.is || {};
+  if (gelen.id) {
+    var hizli = isKaydetCekirdek_(veri, kullanici, true);
+    if (hizli) return hizli;
+  }
+  return isKaydetCekirdek_(veri, kullanici, false);
+}
+
+function isKaydetCekirdek_(veri, kullanici, hizliMod) {
+  var gelen = veri.is || {};
   var t = tablo_('Isler');
-  var tumIsler = satirlariOku_(t);
   var isMap = {}, idSet = {};
-  for (var i = 0; i < tumIsler.length; i++) { isMap[tumIsler[i].id] = tumIsler[i]; idSet[tumIsler[i].id] = true; }
-  var tatilSet = tatilSet_(satirlariOku_(tablo_('Tatiller')));
+  if (hizliMod) {
+    var mevcutIs = satirBul_(t, String(gelen.id));
+    if (!mevcutIs) return null;
+    for (var ha = 0; ha < IS_TARIH_ALANLARI.length; ha++) {
+      var hAlan = IS_TARIH_ALANLARI[ha];
+      if (!Object.prototype.hasOwnProperty.call(gelen, hAlan) || gelen[hAlan] === undefined) continue;
+      var hDeger = String(gelen[hAlan] === null ? '' : gelen[hAlan]).trim();
+      if (hDeger !== String(mevcutIs[hAlan] || '').trim()) return null; // tarih etkilenebilir -> tam yol
+    }
+    // Bitti/İptal'den çıkan iş: bağlı işlerin zinciri yeniden değerlendirilmeli -> tam yol
+    if ((mevcutIs.durum === 'BITTI' || mevcutIs.durum === 'IPTAL') && gelen.durum && gelen.durum !== mevcutIs.durum) return null;
+    isMap[mevcutIs.id] = mevcutIs;
+    if (mevcutIs.baslangicTipi === 'ONCUL') {
+      var onc = satirBul_(t, mevcutIs.onculId);
+      if (!onc) return null;
+      isMap[onc.id] = onc;
+    }
+  } else {
+    var tumIsler = satirlariOku_(t);
+    for (var i = 0; i < tumIsler.length; i++) { isMap[tumIsler[i].id] = tumIsler[i]; idSet[tumIsler[i].id] = true; }
+  }
+  var tatilSet = tatilSetiGetir_();
   var simdi = simdi_(), bugun = bugun_(), simdiMs = zamanMs_(simdi);
   var duzeltmeMs = DUZELTME_SURESI_SAAT * 3600000;
 
@@ -680,7 +808,14 @@ function isKaydet_(veri, kullanici) {
   is.bekleme = String(bek);
 
   isMap[is.id] = is; // hesaplamalar için (yeni iş dahil)
-  if (is.baslangicTipi === 'ONCUL') {
+  if (hizliMod) {
+    // Tarih alanları değişmedi: öncül/döngü/hiyerarşi kontrolleri mevcut durumda zaten geçerli.
+    var hBas = is.baslangic, hBit = is.bitis;
+    if (is.baslangicTipi !== 'ONCUL') is.onculId = '';
+    if (is.baslangicTipi === 'YOK') is.bekleme = '0';
+    try { tarihleriHesapla_(is, isMap, tatilSet); } catch (e) { return null; }
+    if (is.baslangic !== hBas || is.bitis !== hBit || is.onculId !== eski.onculId || is.bekleme !== eski.bekleme) return null;
+  } else if (is.baslangicTipi === 'ONCUL') {
     if (!is.onculId) throw new Hata('GECERSIZ_ONCUL', 'Öncül iş ID girin.');
     if (String(is.onculId) === String(is.id)) throw new Hata('DONGU', 'Bir iş kendisinin öncülü olamaz.');
     if (!isMap[is.onculId]) throw new Hata('GECERSIZ_ONCUL', 'Öncül iş bulunamadı: ' + is.onculId);
@@ -696,11 +831,12 @@ function isKaydet_(veri, kullanici) {
       }
     }
   }
-  var hh = hiyerarsiHatasi_(is.id, is.ustIsId, isMap);
-  if (hh) throw new Hata('HIYERARSI', hh);
-
-  // --- Tarihler ---
-  tarihleriHesapla_(is, isMap, tatilSet);
+  if (!hizliMod) {
+    var hh = hiyerarsiHatasi_(is.id, is.ustIsId, isMap);
+    if (hh) throw new Hata('HIYERARSI', hh);
+    // --- Tarihler ---
+    tarihleriHesapla_(is, isMap, tatilSet);
+  }
 
   // İlk plan (baseline): oluşturulduktan sonra 8 saat boyunca güncel planla birlikte değişir, sonra kilitlenir.
   if (yeni || simdiMs - zamanMs_(is.olusturmaZamani) < duzeltmeMs || !is.ilkBaslangic) {
@@ -740,7 +876,7 @@ function isKaydet_(veri, kullanici) {
   // --- Zincirleme kayma ---
   var zincirEski = {};
   for (var z in isMap) if (z !== is.id) zincirEski[z] = { baslangic: isMap[z].baslangic, bitis: isMap[z].bitis, ilkBaslangic: isMap[z].ilkBaslangic, ilkBitis: isMap[z].ilkBitis };
-  var zincir = zincirleHesapla_(is.id, isMap, tatilSet);
+  var zincir = hizliMod ? [] : zincirleHesapla_(is.id, isMap, tatilSet); // hızlı yolda tarih değişmediği için zincir etkilenmez
 
   // --- Yaz ---
   var logSatirlari = degisiklikler_(yeni ? 'EKLE' : 'GUNCELLE', 'Isler', is.id, eski, temiz_(is), kullanici.kullaniciAdi, simdi);
@@ -762,7 +898,7 @@ function isKaydet_(veri, kullanici) {
   }
 
   var uyari = logYaz_(logSatirlari);
-  var sonuc = { is: temiz_(is), degisenler: degisenler };
+  var sonuc = { is: temiz_(is), degisenler: degisenler, hizliYol: !!hizliMod };
   if (uyari) sonuc.uyari = uyari;
   return sonuc;
 }
@@ -848,6 +984,7 @@ function tanimKaydet_(veri, kullanici) {
 
   if (yeni) satirEkle_(t, kayit); else satirYaz_(t, kayit);
   var simdi = simdi_();
+  if (veri.tur === 'tatil') tatilOnbellekTemizle_();
   var uyari = logYaz_(degisiklikler_(yeni ? 'EKLE' : 'GUNCELLE', tip.sekme, kayit[tip.anahtar], eski, temiz_(kayit), kullanici.kullaniciAdi, simdi));
   var sonuc = { kayit: temiz_(kayit) };
   if (uyari) sonuc.uyari = uyari;
@@ -918,6 +1055,7 @@ function onOpen() {
     .addItem('Resmi Tatilleri Yükle (eksikleri ekler)', 'menuTatilYukle')
     .addItem('Şimdi Drive\'a Yedekle', 'menuYedekle')
     .addItem('Şimdi Arşivle (1 aydan eski Bitti/İptal)', 'menuArsivle')
+    .addItem('Logları Şimdi Aktar (LogKuyruk → LOG dosyası)', 'menuLogTasi')
     .addItem('Sürüm Bilgisi', 'menuSurum')
     .addToUi();
 }
@@ -957,7 +1095,17 @@ function menuTatilYukle() {
 }
 
 function menuSurum() {
-  SpreadsheetApp.getUi().alert('Proje Takip', 'API sürümü: v' + APP_VERSION + '\nVeri sürümü: ' + veriSurumu_(), SpreadsheetApp.getUi().ButtonSet.OK);
+  var kuyruk = logKuyrukSayisi_();
+  var mesaj = 'API sürümü: v' + APP_VERSION + '\nVeri sürümü: ' + veriSurumu_() + '\nLog kuyruğunda bekleyen: ' + kuyruk;
+  if (kuyruk > LOG_KUYRUK_UYARI) mesaj += '\n\nUYARI: Log kuyruğu birikmiş. "Logları Şimdi Aktar" seçin; sorun sürerse Kurulum\'u yeniden çalıştırın (zamanlayıcı kurulur). Kuyruktaki loglar kaybolmaz.';
+  SpreadsheetApp.getUi().alert('Proje Takip', mesaj, SpreadsheetApp.getUi().ButtonSet.OK);
+}
+
+function menuLogTasi() {
+  var n = 0, kalan;
+  try { n = logKuyrugunuTasi(); } catch (e) { SpreadsheetApp.getUi().alert('Hata', 'Loglar taşınamadı (kuyrukta duruyor, kayıp yok): ' + (e.mesaj || e), SpreadsheetApp.getUi().ButtonSet.OK); return; }
+  kalan = logKuyrukSayisi_();
+  SpreadsheetApp.getUi().alert('Log', n + ' log satırı LOG dosyasına taşındı.' + (kalan ? ' Kuyrukta kalan: ' + kalan + ' (tekrar çalıştırın).' : ''), SpreadsheetApp.getUi().ButtonSet.OK);
 }
 
 /** Sekmeleri oluşturur/eksik sütunları SONA ekler. Mevcut veriye dokunmaz. Tekrar çalıştırmak güvenlidir. */
@@ -1009,6 +1157,9 @@ function kurulum_() {
     p.setProperty('TATIL_YUKLENDI', 'EVET');
     rapor.push('+ ' + n + ' resmi tatil günü yüklendi (2026-2030).');
   }
+  if (!ss.getSheetByName(LOG_KUYRUK)) { logKuyrukSekmesi_(true); rapor.push('+ "' + LOG_KUYRUK + '" sekmesi oluşturuldu (loglar önce buraya yazılır, 10 dk içinde LOG dosyasına taşınır).'); }
+  tatilOnbellekTemizle_();
+  kullaniciOnbellekTemizle_();
   zamanlayicilariKur_().forEach(function (r) { rapor.push(r); });
   if (!rapor.length) rapor.push('Tüm sekmeler güncel, değişiklik gerekmedi.');
   return rapor;
@@ -1041,6 +1192,7 @@ function tatilleriYukle_() {
     var satirlar = eklenecek.map(function (o) { return satirDizisi_(t, o, null); });
     t.sh.getRange(bas, 1, satirlar.length, t.sutunSayisi).setNumberFormat('@').setValues(satirlar);
   }
+  tatilOnbellekTemizle_();
   return eklenecek.length;
 }
 
@@ -1059,6 +1211,10 @@ function zamanlayicilariKur_() {
     ScriptApp.newTrigger('haftalikYedek').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(3).create();
     rapor.push('+ Haftalık Drive yedeği zamanlayıcısı kuruldu (her Pazar 03:00-04:00).');
   }
+  if (mevcut.indexOf('logKuyrugunuTasi') < 0) {
+    ScriptApp.newTrigger('logKuyrugunuTasi').timeBased().everyMinutes(10).create();
+    rapor.push('+ Log taşıma zamanlayıcısı kuruldu (10 dakikada bir LogKuyruk → yıllık LOG dosyası).');
+  }
   return rapor;
 }
 
@@ -1066,6 +1222,7 @@ function zamanlayicilariKur_() {
 function gunlukArsiv() {
   var n = kilitle_(function () { return arsivle_(ARSIV_GUN); });
   if (n) veriSurumuArtir_();
+  try { logKuyrugunuTasi(); } catch (e) { console.error('Log kuyruğu taşınamadı (sonra tekrar denenecek): ' + e); }
   return n;
 }
 
@@ -1263,6 +1420,7 @@ function yedekGeriYukle_(veri, kullanici) {
   if (yedekSayac > m && yedekSayac <= SON_IS_ID) m = yedekSayac;
   p.setProperty('IS_ID_SAYAC', String(m));
   kullaniciOnbellekTemizle_();
+  tatilOnbellekTemizle_();
   logYaz_([[simdi_(), kullanici.kullaniciAdi, 'GERI_YUKLEME', '*', '', 'yedek', onceki, (y.meta.zaman || '') + ' / ' + JSON.stringify(sayilar)]]);
   return { sayilar: sayilar, oncekiYedek: onceki };
 }
@@ -1382,7 +1540,7 @@ function iceAktar_(veri, kullanici) {
   // --- İşler ---
   var iT = tablo_('Isler'), idSet = {};
   satirlariOku_(iT).forEach(function (x) { idSet[x.id] = true; });
-  var tatilSet = tatilSet_(satirlariOku_(tablo_('Tatiller')));
+  var tatilSet = tatilSetiGetir_();
   var yeniIsler = [], yeniNotlar = [];
   gelenIsler.forEach(function (g) {
     var tanim = String(g.tanim || '').trim();

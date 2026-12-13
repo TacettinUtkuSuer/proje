@@ -78,7 +78,7 @@ module.exports = function (codePath) {
     },
     ScriptApp: {
       getProjectTriggers: () => tetikler.map(t => ({ getHandlerFunction: () => t })),
-      newTrigger: h => { const b = { timeBased: () => b, everyDays: () => b, atHour: () => b, onWeekDay: () => b, everyWeeks: () => b, create: () => { tetikler.push(h); } }; return b; },
+      newTrigger: h => { const b = { timeBased: () => b, everyDays: () => b, atHour: () => b, onWeekDay: () => b, everyWeeks: () => b, everyMinutes: () => b, create: () => { tetikler.push(h); } }; return b; },
       WeekDay: { SUNDAY: 'SUNDAY' }
     },
     ContentService: { createTextOutput: t => ({ setMimeType() { return t; } }), MimeType: { JSON: 1 } }

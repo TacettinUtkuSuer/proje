@@ -6,5 +6,5 @@
  */
 window.APP_CONFIG = {
   API_URL: 'https://script.google.com/macros/s/AKfycbxfcpUi4wJ-i4cglwVIETBsEGzz0iVyqDkJB_KToNPMaH89OEdf2IYjhmMwukKUZ72e2g/exec',
-  VERSION: '1.2.0'
+  VERSION: '1.3.0'
 };

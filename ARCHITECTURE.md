@@ -33,6 +33,14 @@ Gizli Google Tablo (ana veri)   +   Yıllık LOG ve ARSIV dosyaları (ayrı Goog
 - Her iş satırında `rev`. İstemci kaydederken elindeki `baseRev`'i yollar; farklıysa `CAKISMA` + güncel kayıt döner.
   Arayüz kullanıcıya gösterir; kullanıcı isterse `zorla: true` ile yine de kaydeder (kullanıcı kararı: gün sonu zorunlu değişiklikler).
 - Kısmi güncelleme: sadece gönderilen alanlar değişir (ör. listeden durum değiştirme sadece `durum` yollar).
+- Kilit altında olup olmadığı `_kilitte` bayrağıyla izlenir. `kilitle_` iç içe çağrılırsa kilidi yeniden istemez.
+- **Log kuyruğu:**
+  - Log, kaydın kendisiyle aynı kilit altında ana dosyadaki `LogKuyruk` sekmesine eklenir. Bu sekme `SEMA` dışındadır; JSON yedeğe ve geri yüklemeye girmez, Drive yedeğinde dosyayla birlikte kopyalanır.
+  - `logKuyrugunuTasi` (10 dk zamanlayıcı + gece arşivi + menü) kilit altında çalışır:
+    - Baştan itibaren aynı yıla ait ardışık satırları yıllık LOG dosyasına yazar.
+    - Yazma başarılı olursa `flush` eder ve sonra o satırları siler. Yazma hata verirse silmez.
+  - Sonuç: log kaybı yok. En kötü ihtimal, yazma ile silme arasında bir kesintide tekrar eden log satırıdır.
+  - Kilit dışında (ör. Apps Script editöründen) çağrılan `logYaz_` ve kuyruğa yazılamayan loglar doğrudan yıllık dosyaya yazılır.
 - Her yazma `VERI_SURUMU`'nu artırır. İstemci (Faz 2) önce önbellekten gösterir, sonra `veriSurumu` ile tazeliği kontrol eder;
   her kayıt sunucuda `rev` ile doğrulandığı için eski önbellek veri ezemez.
 
@@ -131,6 +139,18 @@ Gizli Google Tablo (ana veri)   +   Yıllık LOG ve ARSIV dosyaları (ayrı Goog
 
 ## Performans ilkeleri
 - Okuma: her sekme tek `getDisplayValues()` çağrısıyla. Yazma: sadece değişen satır (`setValues` tek satır).
+- **Kayıt hızı (v1.3.0):** Kaydın bekleme süresinin büyük kısmı Google'ın Web App yönlendirmesi, kilit ve dosya açma maliyetidir.
+  - Yıllık LOG dosyasını açmak (`openById`) kayıttan çıkarıldı; yerine log kuyruğu kullanılıyor (bkz. Eşzamanlılık).
+  - **`isKaydet` hızlı yolu:**
+    - Koşul: mevcut işte `ustIsId`, `sure`, `gunTipi`, `baslangicTipi`, `baslangic`, `onculId` ve `bekleme` gönderilmemiş ya da mevcutla aynı olmalı. Bitti/İptal'den çıkışta hızlı yol kullanılmaz.
+    - Okuma: iş satırı ve varsa öncülü `TextFinder` ile bulunur (`satirBul_`).
+    - Kontrol: tarihler yeniden hesaplanır. Mevcutla birebir aynı değilse hiçbir şey yazılmadan tam yola dönülür (tüm tablo, öncül/döngü/hiyerarşi kontrolleri, zincir).
+    - Hata ve çakışma (`CAKISMA`, `EKSIK_ALAN`…) davranışı iki yolda aynıdır. Yanıtta `hizliYol` vardır.
+  - Tatil kümesi `CacheService` (`TATIL_SET`, 10 dk). Tatil yazan her işlem önbelleği temizler.
+  - Yazma yanıtları sunucu sürelerini (`sure.toplamMs`, `sure.kilitBeklemeMs`) döner. İstemci gidiş-dönüş süresini ölçer (`API.olcumler()`) ve Tanımlar → Hesabım'da gösterir.
+  - **İyimser arayüz bilinçli olarak yok:** "Kaydedildi" yalnızca sunucu onayından sonra çıkar.
+  - Kayıt sürerken Kaydet düğmesi kilitlenir, çekmece kapanmaz. Bekleyen yazma varken (`API.bekleyenYazma()`) sayfa kapatılırsa tarayıcı uyarır.
+- Statik dosyalar `?v=<VERSION>` ile yüklenir (tarayıcı önbelleği yeni sürümde eski dosya kullanmaz). Sürüm artırılınca `index.html`'deki `?v=` de güncellenir (test kontrol eder).
 - Notlar ayrı sekmede (iş satırı şişmez); log alan bazlı ve ana dosyanın dışında (yıllık dosya).
 - İstemci: önbellekten anında gösterim + `veriSurumu` ile hafif tazelik kontrolü (60 sn + pencere odağı). ExcelJS yalnızca export anında yüklenir.
 - Kilit süreleri istemcide sunucu saatine göre hesaplanır (`S.saatFarki`).
@@ -164,6 +184,7 @@ Git akışı: geliştirme dalında çalışılır, iş bitince `main`'e merge ed
 - `node tests/arsiv-yedek.test.js`: arşiv kuralları, Drive yedek saklama, JSON yedek/geri yükleme, ID sayacı.
 - `node tests/ui.test.js`: Playwright ile uçtan uca (giriş, iş ekleme, not, ESC, zincirleme uyarı, hızlı durum, filtreler, tema,
   tanımlar, Excel, Excel'den içe aktarma, Gantt, arşiv, yedek indir/geri yükle). Tarayıcı saati 04.12.2026'ya sabitlenir. Ekran görüntüleri `tests/ekran/` (git dışı).
+- `node tests/hiz.test.js`: log kuyruğu (taşıma, hata durumunda koruma, doğrudan yazma yedeği, yıl geçişi), hızlı yol = tam yol karşılaştırması, tatil önbelleği.
 - `node tests/iceaktar.test.js`: içe aktarma doğrulaması (yarım yazım yok), tekrar eden ad/kod, ref çözümleme, tarih hesabı, not, Drive yedeği.
   Excel adımı için ExcelJS dosyası gerekir: `EXCELJS_PATH=/yol/exceljs.min.js node tests/ui.test.js`.
-Her değişiklikten sonra dördü de çalıştırılmalı.
+Her değişiklikten sonra beşi de çalıştırılmalı.

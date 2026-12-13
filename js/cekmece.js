@@ -286,17 +286,32 @@
     PT.Islem.etkiUyarisi(orj, { durum: gonder.durum, kayacaklar: tarihDegisti ? C.kayacaklar : [] }).then(function (tamam) {
       if (!tamam) return;
       C.kaydediliyor = true;
+      kaydetDugmesi(true);
       return PT.Islem.kaydet({ is: gonder, baseRev: orj.rev }).then(function (y) {
         C.kirli = false;
         C.ac(y.is.id, null, true);
       }, function (e) {
         if (e && e.kod === 'VAZGECILDI' && e.guncellendi) { C.kirli = false; C.ac(orj.id, null, true); }
       });
-    }).then(function () { C.kaydediliyor = false; }, function () { C.kaydediliyor = false; });
+    }).then(function () { C.kaydediliyor = false; kaydetDugmesi(false); }, function () { C.kaydediliyor = false; kaydetDugmesi(false); });
   };
+
+  /** Kayıt sürerken Kaydet düğmesi kilitlenir ve "Kaydediliyor…" yazar (çift tıklama / yarım kalan kayıt önlenir) */
+  function kaydetDugmesi(bekliyor) {
+    var b = el() && PT.$('.c-butonlar button[type=submit]', el());
+    if (!b) return;
+    b.disabled = !!bekliyor;
+    b.textContent = bekliyor ? 'Kaydediliyor…' : 'Kaydet';
+    el().classList.toggle('kaydediliyor', !!bekliyor);
+  }
+  function kayitSurerkenUyar() {
+    PT.UI.toast('Kayıt sürüyor, lütfen birkaç saniye bekleyin.', 'hata', 3000);
+    return Promise.resolve();
+  }
 
   /** id: mevcut iş; varsayilan: yeni iş için ön değerler; zorla: kirli kontrolü yapma */
   C.ac = function (id, varsayilan, zorla) {
+    if (C.kaydediliyor && !zorla) return kayitSurerkenUyar();
     var devam = (!zorla && C.acik && C.kirli) ? PT.UI.onay('Kaydedilmemiş değişiklikler', '<p>Değişiklikler kaybolacak. Devam edilsin mi?</p>', 'Devam et') : Promise.resolve(true);
     return devam.then(function (tamam) {
       if (!tamam) return;
@@ -328,6 +343,7 @@
   }
 
   C.kapat = function () {
+    if (C.kaydediliyor) return kayitSurerkenUyar();
     var devam = C.kirli ? PT.UI.onay('Kaydedilmemiş değişiklikler', '<p>Değişiklikler kaybolacak. Kapatılsın mı?</p>', 'Kapat') : Promise.resolve(true);
     return devam.then(function (tamam) {
       if (!tamam) return;

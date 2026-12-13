@@ -69,6 +69,10 @@ Aynı `ad` birden çok aktif kişide olabilir; `ad` + `aciklama` birlikte benzer
 ### `Tatiller`
 `tarih` (benzersiz), `ad`, `tip` (`RESMI` / `ARIFE`), `calisilacak` (`EVET` ise o gün iş günü sayılır), `aktif`
 
+### `LogKuyruk` (geçici log kuyruğu — v1.3.0)
+Sütunlar log dosyasıyla aynı (`zaman` … `yeniDeger`). Kayıt anında loglar buraya eklenir. 10 dakikada bir, gece arşivinde veya menüden "Logları Şimdi Aktar" ile yıllık LOG dosyasına taşınır ve **ancak yazıldıktan sonra** silinir.
+Bu sekme `SEMA` dışındadır: JSON yedeğe ve geri yüklemeye girmez; elle düzenlenmemelidir. Normalde boş veya birkaç satırdır.
+
 ## Log dosyaları (ayrı Google Tablo, yıllık)
 
 Dosya adı: `<ana dosya adı> - LOG <yıl>` (ana dosyayla aynı klasörde). Sekmeler `Log`, `Log_2`, … (50.000 satırda bir).
@@ -109,3 +113,4 @@ Arşive taşınan satırlar ana sekmeden silinir (tek fiziksel silme istisnası;
 | 1 | v1.0.0 | Ana sekmeler aynı; arşiv dosyaları (`arsivZamani` sütunu) ve yedek biçimi eklendi |
 | 1 | v1.1.0 | Değişiklik yok (içe aktarma mevcut sütunlara yazar) |
 | 2 | v1.2.0 | `Kisiler`: `aciklama`, `takmaAdlar` (sona eklendi; eksikse sunucu ilk kullanımda kendisi ekler). `Isler.baslangicTipi` yeni değer `YOK` |
+| 2 | v1.3.0 | Ana sekmeler aynı. Yeni yardımcı sekme `LogKuyruk` (şema dışı, geçici) |

@@ -83,6 +83,7 @@ CHANGELOG.md           Sürüm geçmişi
 node tests/backend.test.js        # API, tarih motoru, kilitler, çakışma
 node tests/arsiv-yedek.test.js    # arşiv, Drive yedeği, JSON yedek/geri yükleme
 node tests/iceaktar.test.js       # Excel'den içe aktarma (sunucu tarafı)
+node tests/hiz.test.js            # log kuyruğu, hızlı kayıt yolu, tatil önbelleği
 node tests/ui.test.js             # uçtan uca arayüz (Playwright). Excel adımı için: EXCELJS_PATH=.../exceljs.min.js
 ```
 

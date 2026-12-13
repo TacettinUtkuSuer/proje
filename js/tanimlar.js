@@ -164,7 +164,7 @@
         '<form id="sifreForm"><label>Mevcut şifre</label><input type="password" name="eski" autocomplete="current-password" required>' +
         '<label>Yeni şifre (en az 6 karakter)</label><input type="password" name="yeni" autocomplete="new-password" minlength="6" required>' +
         '<label>Yeni şifre (tekrar)</label><input type="password" name="yeni2" autocomplete="new-password" required>' +
-        '<button class="btn birincil" style="margin-top:14px">Şifreyi Değiştir</button></form></div>';
+        '<button class="btn birincil" style="margin-top:14px">Şifreyi Değiştir</button></form>' + olcumHtml() + '</div>';
       PT.$('#sifreForm').onsubmit = function (e) {
         e.preventDefault();
         var f = e.target;
@@ -174,6 +174,19 @@
       };
     }
   };
+
+  /** Son kayıt işlemlerinin süreleri (bu oturumda). Sunucu = Apps Script içinde geçen süre; fark ağ + Google yönlendirmesi. */
+  function olcumHtml() {
+    var l = API.olcumler ? API.olcumler() : [];
+    var h = '<h3 style="margin-top:24px">Son kayıt süreleri</h3>';
+    if (!l.length) return h + '<p class="soluk">Bu oturumda henüz kayıt yapılmadı.</p>';
+    var sn = function (ms) { return ms === null || ms === undefined ? '-' : (ms / 1000).toFixed(1) + ' sn'; };
+    return h + '<table class="tablo olcum"><thead><tr><th>Saat</th><th>İşlem</th><th>Toplam</th><th>Sunucu</th><th>Kilit bekleme</th><th>Yol</th></tr></thead><tbody>' +
+      l.map(function (o) {
+        return '<tr><td>' + PT.esc(o.zaman) + '</td><td>' + PT.esc(o.islem) + (o.basarili ? '' : ' (hata)') + '</td><td>' + sn(o.toplamMs) + '</td><td>' + sn(o.sunucuMs) +
+          '</td><td>' + sn(o.kilitMs) + '</td><td>' + (o.hizliYol === null ? '-' : o.hizliYol ? 'hızlı' : 'tam') + '</td></tr>';
+      }).join('') + '</tbody></table><p class="soluk">Toplam − Sunucu = ağ ve Google yönlendirme süresi.</p>';
+  }
 
   function ciz() {
     var kap = PT.$('#tanimIcerik');

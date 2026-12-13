@@ -3,6 +3,50 @@
 Biçim: her sürümde **Kurulum gerekiyor mu?** satırı kullanıcının ne yapması gerektiğini söyler
 (bkz. docs/KURULUM.md → "Güncelleme Nasıl Yapılır?").
 
+## v1.3.0 — 2026-12-13 — Güvenli hızlandırma (veri kaybı riski olmadan)
+
+**Kurulum gerekiyor mu?** Evet, iki adım:
+1. Apps Script'e yeni `Code.gs`'i yapıştırın → **Dağıt → Dağıtımları yönet → Düzenle → Sürüm: Yeni sürüm → Dağıt** (adres değişmez).
+2. Google Tablo'da **Proje Takip → 1) Kurulumu Çalıştır / Güncelle** (bir kez). `LogKuyruk` sekmesini ve 10 dakikalık log taşıma zamanlayıcısını kurar.
+   Kurulum çalıştırılmasa da kayıt ve loglar kaybolmaz: loglar `LogKuyruk`'ta bekler, gece arşivi veya menüden "Logları Şimdi Aktar" ile taşınır.
+
+Kayıt ekranında iyimser (beklemeden "kaydedildi" gösteren) arayüz **kullanılmadı**. "Kaydedildi" mesajı hâlâ yalnızca sunucu kaydı doğruladıktan sonra çıkar.
+
+### Değişenler
+- **Log kuyruğu:**
+  - Kayıt sırasında log artık ayrı yıllık LOG dosyasını açmıyor. Bu, kaydın en yavaş adımıydı.
+  - Log, kaydın kendisiyle aynı kilit altında ana dosyadaki `LogKuyruk` sekmesine yazılır.
+  - `logKuyrugunuTasi` zamanlayıcısı 10 dakikada bir logları yıllık LOG dosyasına taşır. Gece arşivi de aynı taşımayı yapar.
+  - Kuyruk satırları **ancak** yıllık dosyaya yazıldıktan sonra silinir. Yazma hata verirse satırlar kuyrukta kalır ve sonra tekrar denenir. En kötü durumda bir log iki kez yazılır; hiçbir zaman kaybolmaz.
+  - Kuyruğa yazılamazsa log eskisi gibi doğrudan yıllık dosyaya yazılır.
+- **Hızlı kayıt yolu:**
+  - Tarihi etkilemeyen değişikliklerde (tanım, durum, sorumlu, takip eden, ekipman, kod, kapsam, gerçek bitiş) tüm iş tablosu okunmuyor. Yalnızca o işin satırı (ve varsa öncülünün satırı) okunur.
+  - Sunucu, işin tarihlerini yine de yeniden hesaplar. Sonuç mevcut tarihlerle birebir aynı değilse ya da emin olunamazsa (Bitti/İptal'den çıkış, öncül bulunamadı vb.) hiçbir şey yazmadan eski tam yola döner.
+  - Sonuç iki yolda da aynıdır; bu, testlerde aynı senaryo iki yoldan çalıştırılıp karşılaştırılarak doğrulanır.
+- **Tatil önbelleği:**
+  - Tatil listesi 10 dakika önbellekte tutulur.
+  - Uygulamadan tatil eklenince/değişince, tatil yüklemede, geri yüklemede ve Kurulum'da önbellek hemen temizlenir.
+  - Tatiller sekmesi elle düzenlenirse değişiklik en geç 10 dakikada geçerli olur.
+- **Kayıt sürerken koruma:**
+  - Kaydet düğmesi kilitlenir ve "Kaydediliyor…" yazar.
+  - Kayıt bitmeden çekmece kapanmaz ve başka işe geçilmez; "Kayıt sürüyor" uyarısı çıkar.
+  - Bekleyen bir kayıt varken sekme veya tarayıcı kapatılmak istenirse tarayıcı uyarı verir.
+- **Süre ölçümü:**
+  - Yazma yanıtlarında sunucu süresi var: `sure.toplamMs` ve `sure.kilitBeklemeMs`. `isKaydet` yanıtında ayrıca `hizliYol` var.
+  - Tanımlar → Hesabım'da son 20 kaydın toplam, sunucu ve kilit bekleme süreleri ile hızlı/tam yol bilgisi görünür.
+- **Önbellek kırıcı:** `index.html`'deki tüm js/css adreslerine `?v=sürüm` eklendi; yeni sürüm tarayıcıda eski dosyalarla karışmaz.
+- Menü: "Logları Şimdi Aktar". "Sürüm Bilgisi" kuyrukta bekleyen log sayısını gösterir; kuyruk 2000'i aşarsa uyarı verir.
+
+### Testler
+- Yeni `tests/hiz.test.js`:
+  - Log kuyruğu: taşıma, hata durumunda kuyruğun korunması, kuyruk hatasında doğrudan yazma, gece arşivinde taşıma, yıl geçişi.
+  - Hızlı yolun tam yolla birebir aynı sonucu vermesi.
+  - Tatil önbelleğinin temizlenmesi.
+- `ui.test.js`:
+  - Kayıt sürerken düğme kilidi ve ESC koruması.
+  - Ölçüm kaydı.
+  - `?v=` ile config sürümünün uyumu.
+
 ## v1.2.0 — 2026-12-13 — Gerçek Excel yerleşimi, akıllı kişi eşleme, tarihsiz işler
 
 **Kurulum gerekiyor mu?** Evet. Apps Script güncellenmeli (docs/KURULUM.md → "Güncelleme Nasıl Yapılır?").
