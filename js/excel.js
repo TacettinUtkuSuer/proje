@@ -30,6 +30,10 @@
   /** Bir işin rapordaki günleri: {gun: renkKodu} */
   X.isGunleri = function (is, ref) {
     var g = {}, T = PT.T;
+    if (is.baslangicTipi === 'YOK') { // Planlanacak: tarihsiz. Bitti ise bittiği gün yeşil görünür; diğerleri en alttaki tarihsiz satırda.
+      if (is.durum === 'BITTI' && T.gecerli(is.gercekBitis)) g[is.gercekBitis] = 'BITTI';
+      return g;
+    }
     if (!T.gecerli(is.baslangic) || !T.gecerli(is.bitis)) return g;
     var ilkBas = T.gecerli(is.ilkBaslangic) ? is.ilkBaslangic : is.baslangic;
     var ilkBit = T.gecerli(is.ilkBitis) ? is.ilkBitis : is.bitis;
@@ -75,12 +79,16 @@
       return e.aktif !== 'HAYIR' || isler.some(function (x) { return String(x.ekipmanId) === String(e.id); });
     });
     var hucre = {}; // gun|ekpId -> [{sira, metin, renk}]
+    var tarihsiz = {}; // ekpId -> [{sira, metin, renk}] (rapor sonundaki tarihsiz satır)
     var sonGun = o.bitis;
     isler.forEach(function (is) {
       var gunler = X.isGunleri(is, ref);
       var sorumlu = S().kisiAdlari(is.sorumlular).join(', ');
       var metin = (is.kod ? is.kod + ': ' : '') + String(is.tanim || '').replace(/\s+$/, '') + ' - ' + (sorumlu || 'sahibi yok');
       var siraKey = (is.kod ? '1' + String(is.kod).toUpperCase() : '0') + '|' + is.baslangic + '|' + String(is.id).padStart(7, '0');
+      if (is.baslangicTipi === 'YOK' && is.durum !== 'BITTI') {
+        (tarihsiz[is.ekipmanId] = tarihsiz[is.ekipmanId] || []).push({ sira: siraKey, metin: metin, renk: is.durum });
+      }
       Object.keys(gunler).forEach(function (d) {
         if (d < o.baslangic) return;
         if (d > sonGun) { if (T.fark(o.baslangic, d) < MAKS_GUN) sonGun = d; else return; }
@@ -89,6 +97,7 @@
       });
     });
     Object.keys(hucre).forEach(function (k) { hucre[k].sort(function (a, b) { return a.sira < b.sira ? -1 : 1; }); });
+    Object.keys(tarihsiz).forEach(function (k) { tarihsiz[k].sort(function (a, b) { return a.sira < b.sira ? -1 : 1; }); });
     var gunler = [];
     for (var d = o.baslangic, n = 0; d <= sonGun && n < MAKS_GUN; d = T.gunEkle(d, 1), n++) gunler.push(d);
     var anlamlar = {};
@@ -96,7 +105,7 @@
       anlamlar[e.id] = S().sirali(S().veri.kodlar.filter(function (k) { return String(k.ekipmanId) === String(e.id) && k.aktif !== 'HAYIR'; }))
         .map(function (k) { return k.kod + ': ' + k.anlam; }).join('\n');
     });
-    return { ekipmanlar: ekipmanlar, gunler: gunler, hucre: hucre, anlamlar: anlamlar };
+    return { ekipmanlar: ekipmanlar, gunler: gunler, hucre: hucre, anlamlar: anlamlar, tarihsiz: tarihsiz };
   };
 
   function satirSayisi(metin, genislik) {
@@ -118,7 +127,8 @@
 
     var font = function (boyut, kalin, ek) { return Object.assign({ name: FONT, size: boyut, bold: !!kalin }, ek || {}); };
     var ince = { style: 'thin' }, orta = { style: 'medium' }, cift = { style: 'double' };
-    var sonSatir = 3 + v.gunler.length;
+    var tarihsizVar = v.ekipmanlar.some(function (e) { return (v.tarihsiz[e.id] || []).length; });
+    var sonSatir = 3 + v.gunler.length + (tarihsizVar ? 1 : 0);
     function grupSiniri(i) { // i. ekipmandan önce grup değişiyor mu
       return i > 0 && String(v.ekipmanlar[i].grup || '') !== String(v.ekipmanlar[i - 1].grup || '');
     }
@@ -193,10 +203,24 @@
       cc.font = font(11, true);
       cc.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
       cc.border = kenar(sn, 3);
+      row.height = ekipmanHucreleri(row, sn, function (e) { return v.hucre[gun + '|' + e.id]; });
+    });
+    // Planlanacak (tarihsiz) işler: tarih sütunu boş, en altta tek satır
+    if (tarihsizVar) {
+      var ts = 4 + v.gunler.length, tr = ws.getRow(ts);
+      [2, 3].forEach(function (s) {
+        var c = tr.getCell(s);
+        c.font = font(11, true);
+        c.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
+        c.border = kenar(ts, s);
+      });
+      tr.height = ekipmanHucreleri(tr, ts, function (e) { return v.tarihsiz[e.id]; });
+    }
+    function ekipmanHucreleri(row, sn, ogeBul) {
       var maks = 1;
       v.ekipmanlar.forEach(function (e, i) {
         var sut = ilkSutun + i, c = row.getCell(sut);
-        var ogeler = v.hucre[gun + '|' + e.id];
+        var ogeler = ogeBul(e);
         if (ogeler && ogeler.length) {
           c.value = {
             richText: ogeler.map(function (x, j) {
@@ -210,8 +234,8 @@
         c.border = kenar(sn, sut);
         if (zebra(sut)) c.fill = zebra(sut);
       });
-      row.height = Math.max(28.8, maks * 15);
-    });
+      return Math.max(28.8, maks * 15);
+    }
     return wb;
   };
 

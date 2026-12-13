@@ -27,7 +27,7 @@ const y = ice({
   ]
 });
 assert.ok(y.ok, y.mesaj);
-assert.deepStrictEqual(y.ozet, { ekipman: 1, kisi: 1, kod: 2, is: 3, not: 1 });
+assert.deepStrictEqual(y.ozet, { ekipman: 1, kisi: 1, takmaAd: 0, kod: 2, is: 3, not: 1 });
 assert.ok(/ICE_AKTARMA_ONCESI/.test(y.oncekiYedek));
 const v = g.istek({ islem: 'hepsiniGetir', token: tok });
 assert.deepStrictEqual(v.ekipmanlar.map(e => e.ad + '/' + e.grup + '/' + e.sira), ['KOMPRESÖR/ANA/1', 'POMPA-1/POMPA/2'], 'aynı adlı ekipman tekrar eklenmemeli');
@@ -42,4 +42,51 @@ assert.strictEqual(gb.gercekBitis, '2026-12-04', 'gelecek tarihli gerçek bitiş
 assert.strictEqual(gb.bitis, '2026-12-07');
 assert.deepStrictEqual(v.notlar.map(n => n.isId + ':' + n.metin), ['100001:deneme kodları bekliyor']);
 assert.strictEqual(gb.tanim, '=Gelecek bitiş');
+
+// ---- v1.2.0: aynı isimli kişiler, takma adlar, tarihsiz (Planlanacak) işler ----
+// Aynı ad: açıklamasız ikinci kayıt reddedilir, açıklamayla kabul edilir
+assert.strictEqual(g.istek({ islem: 'tanimKaydet', veri: { tur: 'kisi', kayit: { ad: 'Yiğit' } }, token: tok }).kod, 'CIFT_KAYIT');
+const yigit2 = T('kisi', { ad: 'Yiğit', aciklama: 'Yazılım', takmaAdlar: 'Yiğo, yiğo,  Yiğit , YG' });
+assert.strictEqual(yigit2.takmaAdlar, 'Yiğo, YG', 'takma adlar tekil ve addan farklı tutulmalı');
+const y2 = ice({
+  kisiler: [{ ref: 'k:1', ad: 'Mehmet', aciklama: 'Mekanik' }, { ref: 'k:2', ad: 'Mehmet', aciklama: 'Elektrik' }],
+  takmaAdlar: [{ kisi: yigit.id, ad: 'Yigit' }, { kisi: yigit.id, ad: 'yigit' }, { kisi: 'k:1', ad: 'Memo' }, { kisi: yigit2.id, ad: 'Yiğo' }],
+  isler: [
+    { ekipmanId: kmp.id, tanim: 'Planlanacak test', sorumlular: ['k:1', 'k:2'], sure: 3, gunTipi: 'IS', baslangicTipi: 'YOK', durum: 'BASLANMADI' },
+    { ekipmanId: kmp.id, tanim: 'Tarihsiz ama bitti', sure: 1, baslangicTipi: 'YOK', durum: 'BITTI' }
+  ]
+});
+assert.ok(y2.ok, y2.mesaj);
+assert.deepStrictEqual(y2.ozet, { ekipman: 0, kisi: 2, takmaAd: 2, kod: 0, is: 2, not: 0 });
+const v2 = g.istek({ islem: 'hepsiniGetir', token: tok });
+const mehmetler = v2.kisiler.filter(k => k.ad === 'Mehmet');
+assert.deepStrictEqual(mehmetler.map(k => k.aciklama + '/' + k.takmaAdlar), ['Mekanik/Memo', 'Elektrik/'], 'aynı isimli iki kişi ayrı oluşmalı');
+assert.strictEqual(v2.kisiler.find(k => k.id === yigit.id).takmaAdlar, 'Yigit', 'aynı takma ad bir kez eklenmeli');
+const pt = v2.isler.find(x => x.tanim === 'Planlanacak test');
+assert.deepStrictEqual([pt.baslangicTipi, pt.baslangic, pt.bitis, pt.ilkBitis, pt.sorumlular], ['YOK', '', '', '', mehmetler.map(k => k.id).join(',')]);
+assert.strictEqual(v2.isler.find(x => x.tanim === 'Tarihsiz ama bitti').gercekBitis, '2026-12-04');
+// Tarihsiz işe tarih verilince ilk plan o an oluşur
+const IS = (is, rev) => g.istek({ islem: 'isKaydet', veri: { is, baseRev: rev }, token: tok });
+const t1 = IS({ id: pt.id, baslangicTipi: 'TARIH', baslangic: '2026-12-07' }, pt.rev).is;
+assert.deepStrictEqual([t1.baslangic, t1.bitis, t1.ilkBaslangic, t1.ilkBitis], ['2026-12-07', '2026-12-09', '2026-12-07', '2026-12-09']);
+// Bağlı işi olan iş tarihsiz yapılamaz
+const bagli = IS({ tanim: 'Bağlı', baslangicTipi: 'ONCUL', onculId: t1.id, sure: 1 }).is;
+assert.strictEqual(IS({ id: t1.id, baslangicTipi: 'YOK' }, t1.rev).kod, 'GECERSIZ_ONCUL');
+// Tarihsiz işe öncül olarak bağlanılamaz
+const t2 = IS({ tanim: 'Tarihsiz', baslangicTipi: 'YOK' }).is;
+assert.strictEqual(t2.baslangic, '');
+assert.strictEqual(IS({ id: bagli.id, onculId: t2.id }, bagli.rev).kod, 'GECERSIZ_ONCUL');
+
+// Eski (v1.1) kurulumda yeni sütunlar yoksa ilk kullanımda en sağa eklenir; Kurulumu yeniden çalıştırmak gerekmez
+const g2 = require('./gas-mock')();
+g2.saat('2026-12-04T07:00:00Z'); g2.ctx.kurulum_();
+g2.ctx.kullaniciYaz_('a', 'A', 'sifre123', 'EVET', 'test');
+const sh = g2.ana.getSheetByName('Kisiler');
+sh.getRange(1, 4, 1, 2).setValues([['', '']]);
+assert.strictEqual(sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0].filter(x => x).join(','), 'id,ad,aktif');
+const tok2 = g2.istek({ islem: 'giris', veri: { kullaniciAdi: 'a', sifre: 'sifre123' } }).token;
+const yk = g2.istek({ islem: 'tanimKaydet', veri: { tur: 'kisi', kayit: { ad: 'Ali', aciklama: 'Test', takmaAdlar: 'Alişko' } }, token: tok2 });
+assert.ok(yk.ok, yk.mesaj);
+assert.deepStrictEqual(sh.getRange(1, 1, 1, 5).getDisplayValues()[0], ['id', 'ad', 'aktif', 'aciklama', 'takmaAdlar']);
+assert.deepStrictEqual(sh.getRange(2, 1, 1, 5).getDisplayValues()[0], ['1', 'Ali', 'EVET', 'Test', 'Alişko']);
 console.log('İÇE AKTARMA TESTLERİ GEÇTİ');

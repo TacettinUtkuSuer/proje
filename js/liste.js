@@ -21,12 +21,13 @@
     if (!kesisir(is.sorumlular, d.sorumlu)) return false;
     if (!kesisir(is.takipEdenler, d.takip)) return false;
     var gd = PT.gorunenDurum(is, bugun);
-    if (d.durum.length && d.durum.indexOf(gd) < 0) return false;
+    if (d.durum.length && d.durum.indexOf(gd) < 0 && !(d.durum.indexOf('TARIHSIZ') >= 0 && is.baslangicTipi === 'YOK')) return false;
     if (d.tarihBas && is.bitis && is.bitis < d.tarihBas) return false;
     if (d.tarihBit && is.baslangic && is.baslangic > d.tarihBit) return false;
     if (d.ozet) {
       if (gd !== 'GECIKTI') {
         if (is.durum !== 'BASLANMADI' && is.durum !== 'DEVAM') return false;
+        if (!is.baslangic) return false; // planlanacak (tarihsiz) işler yaklaşan sayılmaz
         if (is.baslangic > PT.T.gunEkle(bugun, parseInt(d.ozetGun, 10) || 7)) return false;
       }
     }
@@ -99,6 +100,7 @@
       case 'durum': return PT.DURUM_SIRA.indexOf(PT.gorunenDurum(is)) + (PT.gorunenDurum(is) === 'GECIKTI' ? -10 : 0);
       case 'id': return parseInt(is.id, 10);
       case 'not': var n = S().notMap[is.id]; return n ? n[n.length - 1].zaman : '';
+      case 'baslangic': case 'bitis': return is[alan] || '9999'; // tarihsizler sonda
       default: return is[alan] || '';
     }
   }
@@ -149,11 +151,12 @@
     ekle('fKapsam', 'Kapsam', 'kapsam', function () {
       return S().sirali(S().aktifler(S().veri.kapsamlar)).map(function (e) { return { deger: e.id, etiket: e.ad }; }).concat([{ deger: '-', etiket: '(Kapsamsız)' }]);
     });
-    var kisiler = function () { return S().sirali(S().aktifler(S().veri.kisiler)).map(function (e) { return { deger: e.id, etiket: e.ad }; }); };
+    var kisiler = function () { return S().sirali(S().aktifler(S().veri.kisiler)).map(function (e) { return { deger: e.id, etiket: S().kisiEtiket(e) }; }); };
     ekle('fSorumlu', 'Sorumlu', 'sorumlu', kisiler);
     ekle('fTakip', 'Takip Eden', 'takip', kisiler);
     ekle('fDurum', 'Durum', 'durum', function () {
-      return ['GECIKTI'].concat(PT.DURUM_SIRA).map(function (k) { return { deger: k, etiket: PT.DURUM[k].ad, html: PT.rozet(k) }; });
+      return ['GECIKTI'].concat(PT.DURUM_SIRA).map(function (k) { return { deger: k, etiket: PT.DURUM[k].ad, html: PT.rozet(k) }; })
+        .concat([{ deger: 'TARIHSIZ', etiket: 'Planlanacak (tarihsiz)', html: '<span class="tarihsiz">Planlanacak (tarihsiz)</span>' }]);
     });
     PT.$('#fBas').value = d.tarihBas; PT.$('#fBit').value = d.tarihBit;
     PT.$('#fBas').onchange = function () { d.tarihBas = this.value; degisti(); };
@@ -230,8 +233,9 @@
         '<td class="k-kod" title="' + PT.esc(kodAnlam) + '">' + PT.esc(is.kod) + '</td>' +
         '<td class="k-kapsam"><span class="kirp">' + PT.esc(S().kapsamAdi(is.kapsamId)) + '</span></td>' +
         '<td class="k-kisi"><span class="kirp" title="' + PT.esc(sorumlu) + '">' + PT.esc(sorumlu) + '</span></td>' +
+        (is.baslangicTipi === 'YOK' ? '<td class="k-tarih" colspan="2"><span class="tarihsiz" title="Planlanacak: henüz tarih verilmedi">Tarih yok</span></td>' :
         '<td class="k-tarih">' + PT.T.kisa(is.baslangic) + '</td>' +
-        '<td class="k-tarih">' + PT.T.kisa(is.bitis) + L.kaymaHtml(is) + '</td>' +
+        '<td class="k-tarih">' + PT.T.kisa(is.bitis) + L.kaymaHtml(is) + '</td>') +
         '<td class="k-durum">' + PT.rozet(gd) + '</td>' +
         '<td class="k-not"><span class="kirp" title="' + (son ? PT.esc(PT.T.zaman(son.zaman) + ' - ' + S().kullaniciAdi(son.kullanici) + ': ' + son.metin) : '') + '">' +
           (son ? PT.esc(son.metin) : '') + '</span></td></tr>';

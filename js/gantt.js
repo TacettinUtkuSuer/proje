@@ -50,7 +50,7 @@
     var T = PT.T, bugun = T.bugun(), gw = gunGenislik();
     PT.$$('[data-olcek]').forEach(function (b) { b.classList.toggle('aktif', b.dataset.olcek === ayar.olcek); });
     var gizle = function (x) {
-      return (!ayar.bitti && x.durum === 'BITTI') || (!ayar.askida && x.durum === 'ASKIDA') || (!ayar.iptal && x.durum === 'IPTAL');
+      return x.baslangicTipi === 'YOK' || (!ayar.bitti && x.durum === 'BITTI') || (!ayar.askida && x.durum === 'ASKIDA') || (!ayar.iptal && x.durum === 'IPTAL');
     };
     var satirlar = PT.Agac.satirlar(S().veri.isler, function (x) { return PT.Filtre.eslesir(x, bugun); },
       function (a, b) { return String(a.baslangic).localeCompare(String(b.baslangic)) || parseInt(a.id, 10) - parseInt(b.id, 10); }, gizle);

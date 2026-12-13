@@ -64,9 +64,10 @@
       '<label><input type="radio" name="gunTipi" value="IS"' + (is.gunTipi !== 'TAKVIM' ? ' checked' : '') + ro + '> İş günü</label>' +
       '<label><input type="radio" name="gunTipi" value="TAKVIM"' + (is.gunTipi === 'TAKVIM' ? ' checked' : '') + ro + '> Takvim günü</label></div></div></div>';
     h += '<label>Başlangıç</label><div class="radyo">' +
-      '<label><input type="radio" name="baslangicTipi" value="TARIH"' + (is.baslangicTipi !== 'ONCUL' ? ' checked' : '') + ro + '> Tarih gir</label>' +
-      '<label><input type="radio" name="baslangicTipi" value="ONCUL"' + (is.baslangicTipi === 'ONCUL' ? ' checked' : '') + ro + '> Öncül işe bağla</label></div>';
-    h += '<div class="bt-tarih"><input type="date" name="baslangic" value="' + PT.esc(is.baslangicTipi === 'ONCUL' ? '' : (is.baslangic || '')) + '"' + ro + '></div>';
+      '<label><input type="radio" name="baslangicTipi" value="TARIH"' + (is.baslangicTipi !== 'ONCUL' && is.baslangicTipi !== 'YOK' ? ' checked' : '') + ro + '> Tarih gir</label>' +
+      '<label><input type="radio" name="baslangicTipi" value="ONCUL"' + (is.baslangicTipi === 'ONCUL' ? ' checked' : '') + ro + '> Öncül işe bağla</label>' +
+      '<label title="Henüz tarih verilemeyen iş. Excel raporunda en altta görünür."><input type="radio" name="baslangicTipi" value="YOK"' + (is.baslangicTipi === 'YOK' ? ' checked' : '') + ro + '> Planlanacak (tarih yok)</label></div>';
+    h += '<div class="bt-tarih"><input type="date" name="baslangic" value="' + PT.esc(is.baslangicTipi === 'ONCUL' ? '' : (is.baslangic || (is.baslangicTipi === 'YOK' ? PT.T.bugun() : ''))) + '"' + ro + '></div>';
     h += '<div class="bt-oncul ikili"><div><input name="onculId" list="isListesi" placeholder="Öncül iş ID" value="' + PT.esc(is.onculId || '') + '"' + ro + '>' +
       '<div class="ipucu" data-ipucu="onculId">' + PT.esc(isEtiketi(is.onculId)) + '</div></div>' +
       '<div><input type="number" name="bekleme" min="0" max="3650" value="' + PT.esc(is.bekleme || '0') + '"' + ro + ' title="Öncül bittikten sonra kaç gün beklensin"><div class="ipucu">bekleme (gün)</div></div></div>';
@@ -140,13 +141,14 @@
     o.sorumlular = kisiSecim.sorumlular ? kisiSecim.sorumlular.deger().join(',') : (C.orijinal.sorumlular || '');
     o.takipEdenler = kisiSecim.takipEdenler ? kisiSecim.takipEdenler.deger().join(',') : (C.orijinal.takipEdenler || '');
     if (o.baslangicTipi === 'ONCUL') o.baslangic = ''; else { o.onculId = ''; o.bekleme = '0'; }
+    if (o.baslangicTipi === 'YOK') o.baslangic = '';
     return o;
   }
 
   function gorunurlukGuncelle() {
     var f = form(); if (!f) return;
-    var oncul = f.querySelector('[name=baslangicTipi]:checked').value === 'ONCUL';
-    PT.$('.bt-tarih', el()).classList.toggle('gizli', oncul);
+    var bt = f.querySelector('[name=baslangicTipi]:checked').value, oncul = bt === 'ONCUL';
+    PT.$('.bt-tarih', el()).classList.toggle('gizli', bt !== 'TARIH');
     PT.$('.bt-oncul', el()).classList.toggle('gizli', !oncul);
     var bitti = f.elements.durum.value === 'BITTI';
     PT.$('.gb-alan', el()).classList.toggle('gizli', !bitti);
@@ -184,6 +186,12 @@
         if (o.ustIsId === id) throw new Error('Bir iş kendisinin üst işi olamaz.');
         if (!map[o.ustIsId]) throw new Error('Üst iş bulunamadı: ' + o.ustIsId);
       }
+      if (o.baslangicTipi === 'YOK') {
+        var bagliVar = S().veri.isler.some(function (x) { return x.baslangicTipi === 'ONCUL' && String(x.onculId) === String(id); });
+        if (bagliVar) throw new Error('Bu işe bağlı işler var; tarihsiz yapılamaz.');
+        sonuc = '<span class="soluk">📌 Planlanacak: tarih verilmedi. Listede "Tarih yok", Excel\'de en altta görünür.</span>';
+        C.onizlemeTarih = { baslangic: '', bitis: '' };
+      } else {
       PT.T.hesapla(is, map, S().tatilSet);
       sonuc = '<b>' + PT.T.tr(is.baslangic) + '</b> ' + PT.T.GUNLER[PT.T.haftaGunu(is.baslangic)] + ' → <b>' + PT.T.tr(is.bitis) + '</b> ' + PT.T.GUNLER[PT.T.haftaGunu(is.bitis)];
       if (C.orijinal.id) {
@@ -191,6 +199,7 @@
         if (C.kayacaklar.length) sonuc += '<div class="uyari-metin">⛓ ' + C.kayacaklar.length + ' bağlı işin tarihi kayacak</div>';
       }
       C.onizlemeTarih = { baslangic: is.baslangic, bitis: is.bitis };
+      }
     } catch (e) {
       C.hata = e.message;
       sonuc = '<span class="hata-metin">⚠ ' + PT.esc(e.message) + '</span>';
@@ -213,7 +222,7 @@
         secenekler: function () {
           var sec = PT.idListe(C.orijinal[alan]);
           return S().sirali(S().veri.kisiler).filter(function (k) { return k.aktif !== 'HAYIR' || sec.indexOf(k.id) >= 0; })
-            .map(function (k) { return { deger: k.id, etiket: k.ad + (k.aktif === 'HAYIR' ? ' (pasif)' : '') }; });
+            .map(function (k) { return { deger: k.id, etiket: S().kisiEtiket(k) }; });
         },
         degisti: function () { C.kirli = true; }
       });

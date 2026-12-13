@@ -38,6 +38,8 @@ URL'yi `js/config.js`'e yaz → GitHub Pages'i aç.
 | Zaman çizelgesi | Üst menü **Gantt** |
 | Yönetici raporu | Sağ üst **⤓ Excel** → rapor tarihi ve başlangıç seçin → İndir |
 | Yedek | Tanımlar → Yedekleme |
+| Henüz tarihi belli olmayan iş | Çekmecede Başlangıç → **Planlanacak (tarih yok)**. Listede "Tarih yok", Excel'de en altta |
+| Aynı isimde iki kişi / lakaplar | Tanımlar → Proje Kişileri → **Açıklama** (soyad/birim) ve **Takma adlar** |
 | Eski Excel'i aktarma | Tanımlar → **Excel'den İçe Aktar** → dosya seç → ekipman/kişi eşlemelerini kontrol et → İçe Aktar |
 
 ### Kurallar (kısaca)

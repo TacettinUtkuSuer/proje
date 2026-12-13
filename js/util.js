@@ -67,6 +67,7 @@ window.PT = window.PT || {};
   /** is nesnesinin tarihlerini hesaplar (yerinde). Hata durumunda Error fırlatır. */
   T.hesapla = function (is, isMap, ts) {
     var bas;
+    if (is.baslangicTipi === 'YOK') { is.baslangic = ''; is.bitis = ''; return is; } // Planlanacak (tarihsiz)
     if (is.baslangicTipi === 'ONCUL') {
       var o = isMap[is.onculId];
       if (!o) throw new Error('Öncül iş bulunamadı: ' + (is.onculId || '-'));

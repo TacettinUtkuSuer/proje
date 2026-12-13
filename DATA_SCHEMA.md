@@ -1,6 +1,6 @@
 # Veri Şeması (Google Sheets)
 
-**Şema sürümü: 1** (uygulama v1.0.0 — ana sekmelerde değişiklik yok)
+**Şema sürümü: 2** (uygulama v1.2.0 — `Kisiler` sekmesine `aciklama`, `takmaAdlar` eklendi; `baslangicTipi = YOK`)
 
 ## Genel kurallar (geriye dönük uyumluluk)
 
@@ -28,7 +28,7 @@
 | takipEdenler | Kişi ID listesi | boş |
 | sure | Gün sayısı (1–3650) | 1 |
 | gunTipi | `IS` (hafta içi, tatil hariç) / `TAKVIM` (her gün) | IS |
-| baslangicTipi | `TARIH` (elle) / `ONCUL` (öncül işin bitişine göre) | TARIH |
+| baslangicTipi | `TARIH` (elle) / `ONCUL` (öncül işin bitişine göre) / `YOK` (Planlanacak: tarih yok; `baslangic`, `bitis`, ilk plan boş) | TARIH |
 | baslangic | Hesaplanmış/girilmiş başlangıç | — |
 | onculId | Öncül iş ID (`baslangicTipi = ONCUL` ise) | boş |
 | bekleme | Öncül bittikten sonra beklenecek gün (aynı gün tipinde) | 0 |
@@ -59,7 +59,9 @@ Aynı ekipmanda aynı kod (büyük/küçük harf duyarsız) iki kez aktif olamaz
 `id`, `ad`, `sira`, `aktif`
 
 ### `Kisiler` (sisteme giriş yapamaz; sorumlu/takip eden olarak atanır)
-`id`, `ad`, `aktif`
+`id`, `ad`, `aktif`, `aciklama` (soyad/birim; aynı isimli kişileri ayırır), `takmaAdlar` (virgülle; Excel'deki yazılışlar, lakaplar)
+
+Aynı `ad` birden çok aktif kişide olabilir; `ad` + `aciklama` birlikte benzersizdir. Raporda ve listede aynı adlı kişiler `Ad (Açıklama)` görünür.
 
 ### `Kullanicilar` (sistem yöneticileri)
 `kullaniciAdi` (benzersiz, `A-Z a-z 0-9 . _ -`), `adSoyad`, `salt` (gizli sütun), `sifreHash` (gizli sütun), `aktif`, `olusturmaZamani`
@@ -106,3 +108,4 @@ Arşive taşınan satırlar ana sekmeden silinir (tek fiziksel silme istisnası;
 | 1 | v0.1.0 | İlk şema |
 | 1 | v1.0.0 | Ana sekmeler aynı; arşiv dosyaları (`arsivZamani` sütunu) ve yedek biçimi eklendi |
 | 1 | v1.1.0 | Değişiklik yok (içe aktarma mevcut sütunlara yazar) |
+| 2 | v1.2.0 | `Kisiler`: `aciklama`, `takmaAdlar` (sona eklendi; eksikse sunucu ilk kullanımda kendisi ekler). `Isler.baslangicTipi` yeni değer `YOK` |

@@ -342,3 +342,14 @@ table.liste.arsiv th { position: static; }
 .ia-alt { position: sticky; bottom: 0; display: flex; justify-content: flex-end; align-items: center; gap: 14px; padding: 12px 0; background: var(--bg); }
 .ia-isler thead th { top: 0; }
 .ia-not { font-size: 12px; margin-top: 2px; }
+.tarihsiz { font-size: 12px; color: var(--metin-2); border: 1px dashed var(--cizgi); border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
+.ia-hata { color: var(--d-gecikti); background: var(--d-gecikti-z); }
+.ia-sayac { margin: 6px 0 10px; display: flex; gap: 6px; flex-wrap: wrap; }
+.ia-kisiler tr.ia-g-secim td { background: var(--d-gecikti-z); }
+.ia-kisiler tr.ia-g-tahmin td { background: rgba(231, 163, 95, .07); }
+.ia-kisiler select { width: 100%; }
+.ia-yeni-alan { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.ia-neden { font-size: 12px; }
+.ia-isler tr.ia-eksik td { background: var(--d-gecikti-z); }
+.ia-isler tr.ia-kontrol td { background: rgba(231, 163, 95, .07); }
+.ia-sorumlu { max-width: 100%; white-space: normal; text-align: left; }

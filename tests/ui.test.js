@@ -51,7 +51,8 @@ const sunucu = http.createServer((q, r) => {
   // Tarayıcı saati sahte sunucu saatiyle aynı güne sabitlenir (test gerçek tarihten bağımsız olsun)
   await p.clock.setFixedTime(new Date('2026-12-04T10:00:00Z'));
   await p.goto('http://127.0.0.1:' + sunucu.address().port + '/index.html');
-  await p.fill('#apiUrl', 'https://script.google.com/macros/s/test/exec');
+  // config.js'de API adresi varsa alan gizlidir; script.google.com istekleri zaten sahte sunucuya yönlenir
+  if (await p.isVisible('#apiUrl')) await p.fill('#apiUrl', 'https://script.google.com/macros/s/test/exec');
   await p.fill('#kAdi', 'utku'); await p.fill('#sifre', 'sifre123');
   await p.click('#girisBtn');
   await p.waitForSelector('#listeTablo tbody tr[data-id]');
@@ -152,31 +153,38 @@ const sunucu = http.createServer((q, r) => {
     await dl.saveAs(EKRAN + '/rapor.xlsx');
     console.log('Excel kaydedildi: ' + EKRAN + '/rapor.xlsx');
 
-    // ---- Excel'den içe aktarma: eski elle tutulan Excel (renkli satırlar, yazım hatalı / yinelenen isimler) ----
+    // ---- Excel'den içe aktarma: gerçek yerleşim (A: tarih, B: gün, C+: ekipman; 1. satır başlık, 2. satır kod anlamları),
+    //      renkli satırlar, farklı tire yazılışları, takma ad, yazım hatası, aynı isimli kişiler, sahibi yok, tarihsiz maddeler ----
+    T('kisi', { ad: 'Mehmet', aciklama: 'Mekanik' }); T('kisi', { ad: 'Mehmet', aciklama: 'Elektrik' });
+    g.istek({ islem: 'tanimKaydet', veri: { tur: 'kisi', kayit: { id: k3.id, takmaAdlar: 'Hilo' } }, token: tok });
+    await p.evaluate(() => PT.S.yenile());
     const b64 = await p.evaluate(async () => {
       const X = await PT.Excel.kutuphane();
-      const wb = new X.Workbook(), ws = wb.addWorksheet('Plan');
-      ws.mergeCells('B2:C2'); ws.mergeCells('B3:C3');
-      ['ANA TEST SİSTEMİ', 'KOMPRESÖR', 'POMPA-1\nP1: Test Sistemine Takılacak', 'asd'].forEach((h, i) => { ws.getCell(2, 4 + i).value = h; });
-      ws.getCell(3, 6).value = 'P2: Uçağa Verilecek';
-      ws.getCell(2, 7).border = { left: { style: 'double' } };
+      const wb = new X.Workbook();
+      wb.addWorksheet('Gizli eski sayfa', { state: 'hidden' }).getCell('A5').value = new Date(Date.UTC(2026, 0, 1));
+      const ws = wb.addWorksheet('Günlük Plan');
+      ['ANA TEST SİSTEMİ', 'KOMPRESÖR', 'POMPA-1', 'asd'].forEach((h, i) => { ws.getCell(1, 3 + i).value = h; });
+      ws.getCell(2, 5).value = 'P1: Test Sistemine Takılacak\nP2: Uçağa Verilecek';
+      ws.getCell(1, 6).border = { left: { style: 'double' } };
       const R = { K: 'FFFF0000', Y: 'FF00B050', S: 'FFBF8F00', B: 'FF000000' };
-      const satir = (t, r) => ({ text: t, font: { color: { argb: R[r] } } });
-      const yaz = (gun, sutun, satirlar) => {
-        const c = ws.getCell(4 + gun, sutun);
-        c.value = { richText: satirlar.map((x, j) => satir(x[0] + (j < satirlar.length - 1 ? '\n' : ''), x[1])) };
+      const yaz = (r, sutun, satirlar) => {
+        ws.getCell(r, sutun).value = { richText: satirlar.map((x, j) => ({ text: x[0] + (j < satirlar.length - 1 ? '\n' : ''), font: { color: { argb: R[x[1] || 'B'] } } })) };
       };
-      for (let i = 0; i < 7; i++) { ws.getCell(4 + i, 2).value = new Date(Date.UTC(2026, 10, 30 + i)); ws.getCell(4 + i, 3).value = 'gün'; }
-      // KOMPRESÖR: Pzt-Sal yeşil (Bitti) + boş kod satırı
-      yaz(0, 5, [['P1: Hava testi - Yiğit', 'Y'], ['P2: ', 'B']]); yaz(1, 5, [['P1: Hava testi - Yiğit', 'Y'], ['P2:', 'B']]);
-      // ANA: Pzt-Çar siyah, Per-Cum kırmızı (gecikmiş, ilk plan bitişi Perşembe)
-      ['B', 'B', 'B', 'K', 'K'].forEach((r, i) => yaz(i, 4, [['Pasivasyon & Temizlik - Atacan, Hilal', r]]));
-      // POMPA-1: sarı (Devam) + parantez not + yazım hatası "Yigit"; "Test" iki ayrı dönem, "Bugra"/"Buğra" ~ mevcut "Buğra Cemil" (ad eşleşmesi)
-      yaz(0, 6, [['Test - Buğra.Cemil', 'B']]);
-      yaz(1, 6, [['P1: Montaj (deneme kodları bekliyor) - Yigit', 'S']]); yaz(2, 6, [['P1: Montaj (deneme kodları bekliyor) - Yigit', 'S']]);
-      yaz(3, 6, [['Test - Bugra', 'B']]); yaz(4, 6, [['Test - Bugra', 'B']]);
-      // asd (mevcut "ASD" ile eşleşmeli): sistemde zaten olan iş
-      for (let i = 1; i < 7; i++) yaz(i, 7, [['Üretimde', 'S']]);
+      for (let i = 0; i < 7; i++) { ws.getCell(3 + i, 1).value = new Date(Date.UTC(2026, 10, 30 + i)); ws.getCell(3 + i, 2).value = 'gün'; }
+      // ANA: boşluksuz tire + takma ad (Hilo = Hilal); Pzt-Çar siyah, Per-Cum kırmızı
+      ['B', 'B', 'B', 'K', 'K'].forEach((r, i) => yaz(3 + i, 3, [['Pasivasyon & Temizlik -Atacan, Hilo', r]]));
+      // KOMPRESÖR: "Hava testi- Yiğit" yeşil (Bitti) + boş kod satırı; iki ayrı Mehmet işi (iki Mehmet var → seçim gerekli)
+      yaz(3, 4, [['P1: Hava testi- Yiğit', 'Y'], ['P2: '], ['Montaj - Mehmet']]); yaz(4, 4, [['P1: Hava testi-Yiğit', 'Y'], ['P2:']]);
+      yaz(5, 4, [['Kontrol - Mehmet']]);
+      // POMPA-1: sarı + parantez not + yazım hatası; "Buğra.Cemil"; "Bugra" ~ "Buğra"; sahibi yok; isim olmayan tire
+      yaz(3, 5, [['Test - Buğra.Cemil'], ['Kalibrasyon - Sahibi Yok'], ['Kablo-Pompa bağlantısı']]);
+      yaz(4, 5, [['P1: Montaj (deneme kodları bekliyor) - Yigit', 'S']]); yaz(5, 5, [['P1: Montaj (deneme kodları bekliyor) - Yigit', 'S']]);
+      yaz(6, 5, [['Test -Bugra']]); yaz(7, 5, [['Test -Bugra']]);
+      // asd (mevcut "ASD"): sistemde zaten olan iş
+      for (let i = 1; i < 7; i++) yaz(3 + i, 6, [['Üretimde', 'S']]);
+      // En altta tarihsiz maddeler (bir boş satır sonra)
+      yaz(11, 3, [['Ön tasarım -Memo']]);
+      yaz(11, 4, [['Yedek parça listesi'], ['Test-Ekipman']]);
       const buf = await wb.xlsx.writeBuffer();
       let s = ''; new Uint8Array(buf).forEach(x => { s += String.fromCharCode(x); }); return btoa(s);
     });
@@ -186,41 +194,118 @@ const sunucu = http.createServer((q, r) => {
     await p.click('#tanimSekmeler button[data-s=iceaktar]');
     await p.setInputFiles('#iaDosya', eskiYol);
     await p.waitForSelector('#iaKaydet');
-    const oneri = await p.evaluate(() => ({
-      ekp: PT.IceAktar.durum.ekp.map(e => e.ad + '>' + e.hedef + '|' + e.grup),
-      kisi: PT.IceAktar.durum.kisi.map(k => k.ad + '>' + k.hedef),
-      isler: PT.IceAktar.durum.isler.map(x => [x.tanim, x.kod, x.baslangic, x.planBitis, x.durum, x.gunTipi, x.sure, x.secili].join('|'))
-    }));
-    assert.deepStrictEqual(oneri.ekp, ['ANA TEST SİSTEMİ>ANA TEST SİSTEMİ|ANA TEST SİSTEMİ', 'KOMPRESÖR>KOMPRESÖR|ANA TEST SİSTEMİ', 'POMPA-1>POMPA-1|ANA TEST SİSTEMİ', 'asd>ASD|asd']);
-    assert.deepStrictEqual(oneri.kisi.sort(), ['Atacan>Atacan', 'Bugra>Buğra Cemil', 'Buğra>Buğra Cemil', 'Cemil>Cemil', 'Hilal>Hilal', 'Yigit>Yiğit', 'Yiğit>Yiğit']);
-    assert.ok(oneri.isler.includes('Pasivasyon & Temizlik||2026-11-30|2026-12-03|BASLANMADI|IS|4|true'), oneri.isler.join('\n'));
-    assert.ok(oneri.isler.includes('Hava testi|P1|2026-11-30|2026-12-01|BITTI|IS|2|true'));
-    assert.ok(oneri.isler.includes('Montaj|P1|2026-12-01|2026-12-02|DEVAM|IS|2|true'));
-    assert.ok(oneri.isler.includes('Test||2026-11-30|2026-11-30|BASLANMADI|IS|1|true'));
-    assert.ok(oneri.isler.includes('Test||2026-12-03|2026-12-04|BASLANMADI|IS|2|true'));
-    assert.ok(oneri.isler.includes('Üretimde||2026-12-01|2026-12-06|DEVAM|TAKVIM|6|false'), 'sistemde olan iş seçilmemeli');
+    const durum = () => p.evaluate(() => {
+      const d = PT.IceAktar.durum, kisi = {};
+      d.kisi.forEach((k, i) => { kisi[k.ad] = { i, tip: k.secim.tip, hedef: k.secim.id ? PT.S.kisiEtiket(PT.S.kisiMap[k.secim.id]) : k.secim.tip === 'satir' ? d.kisi[k.secim.i].ad : (k.secim.ad || ''), guven: k.guven }; });
+      return {
+        sayfa: d.a.sayfa, ekp: d.ekp.map(e => e.ad + '>' + e.hedef + '|' + e.grup), kisi,
+        isler: d.isler.map(x => [x.tanimGoster, x.kod, x.baslangic, x.planBitis, x.durum, x.gunTipi, x.sure, x.secili, x.tarihsiz ? 'TARIHSIZ' : ''].join('|'))
+      };
+    });
+    let o = await durum();
+    assert.strictEqual(o.sayfa, 'Günlük Plan', 'gizli sayfa atlanmalı');
+    assert.deepStrictEqual(o.ekp, ['ANA TEST SİSTEMİ>ANA TEST SİSTEMİ|ANA TEST SİSTEMİ', 'KOMPRESÖR>KOMPRESÖR|ANA TEST SİSTEMİ', 'POMPA-1>POMPA-1|ANA TEST SİSTEMİ', 'asd>ASD|asd']);
+    const K = (ad, tip, hedef, guven) => assert.deepStrictEqual([o.kisi[ad].tip, o.kisi[ad].hedef, o.kisi[ad].guven], [tip, hedef, guven], ad + ': ' + JSON.stringify(o.kisi[ad]));
+    K('Atacan', 'kisi', 'Atacan', 'kesin');
+    K('Hilo', 'kisi', 'Hilal', 'kesin');          // takma ad
+    K('Yiğit', 'kisi', 'Yiğit', 'kesin');
+    K('Buğra', 'kisi', 'Buğra Cemil', 'tahmin');  // sadece ad yazılmış
+    // Sadece Türkçe karakter farkı olan yazılışlar tek satırda birleşir (Yigit/Yiğit, Bugra/Buğra)
+    assert.ok(!o.kisi.Yigit && !o.kisi.Bugra);
+    K('Cemil', 'yeni', 'Cemil', 'tahmin');        // soyadla eşleşme yapılmaz
+    K('Mehmet', '', '', 'secim');                 // aynı isimde iki kişi
+    K('Memo', 'yeni', 'Memo', 'tahmin');
+    K('Ekipman', 'yeni', 'Ekipman', 'tahmin');
+    assert.ok(!o.kisi['Sahibi Yok'] && !o.kisi['Pompa bağlantısı'], 'sahibi yok / küçük harfli devam kişi sayılmamalı');
+    const has = t => assert.ok(o.isler.includes(t), t + '\n' + o.isler.join('\n'));
+    has('Pasivasyon & Temizlik||2026-11-30|2026-12-03|BASLANMADI|IS|4|true|');
+    has('Hava testi|P1|2026-11-30|2026-12-01|BITTI|IS|2|true|');
+    has('Montaj|P1|2026-12-01|2026-12-02|DEVAM|IS|2|true|');
+    has('Test||2026-11-30|2026-11-30|BASLANMADI|IS|1|true|');
+    has('Test||2026-12-03|2026-12-04|BASLANMADI|IS|2|true|');
+    has('Kalibrasyon||2026-11-30|2026-11-30|BASLANMADI|IS|1|true|');
+    has('Kablo-Pompa bağlantısı||2026-11-30|2026-11-30|BASLANMADI|IS|1|true|');
+    has('Üretimde||2026-12-01|2026-12-06|DEVAM|TAKVIM|6|false|');
+    has('Ön tasarım||||BASLANMADI|IS|1|true|TARIHSIZ');
+    has('Yedek parça listesi||||BASLANMADI|IS|1|true|TARIHSIZ');
+    has('Test||||BASLANMADI|IS|1|true|TARIHSIZ');
+    assert.ok(await p.isDisabled('#iaKaydet'), 'seçim gerekli varken aktarılamamalı');
+    // "Ekipman" kişi değil → tanım "Test-Ekipman" olur; Mehmet işe göre; Memo → yeni "Mehmet (Tasarım)"
+    await p.selectOption(`.ia-kisiler tr[data-i="${o.kisi.Ekipman.i}"] [data-kisi-secim]`, 'degil');
+    await p.selectOption(`.ia-kisiler tr[data-i="${o.kisi.Mehmet.i}"] [data-kisi-secim]`, 'ise');
+    await p.fill(`.ia-kisiler tr[data-i="${o.kisi.Memo.i}"] [data-yeni-ad]`, 'Mehmet'); await p.press(`.ia-kisiler tr[data-i="${o.kisi.Memo.i}"] [data-yeni-ad]`, 'Tab');
+    await p.fill(`.ia-kisiler tr[data-i="${o.kisi.Memo.i}"] [data-yeni-aciklama]`, 'Tasarım'); await p.press(`.ia-kisiler tr[data-i="${o.kisi.Memo.i}"] [data-yeni-aciklama]`, 'Tab');
+    o = await durum();
+    has('Test-Ekipman||||BASLANMADI|IS|1|true|TARIHSIZ');
+    assert.ok(await p.isDisabled('#iaKaydet'), 'işe göre seçimi yapılmadan aktarılamamalı');
+    // İş bazında: Montaj → Mehmet (Mekanik); Kontrol → elle boş bırakılır
+    const isSatiri = t => p.locator('.ia-isler tr', { has: p.locator(`[data-is-tanim][value="${t}"]`) }).filter({ hasText: 'KOMPRESÖR' });
+    await isSatiri('Montaj').locator('[data-is-sorumlu]').click();
+    await p.click('.coklu-panel label:has-text("Mehmet (Mekanik)")');
+    await p.click('.coklu-panel [data-x=tamam]');
+    await p.waitForFunction(() => !document.querySelector('.coklu-panel'));
+    await isSatiri('Kontrol').locator('[data-is-sorumlu]').click();
+    await p.click('.coklu-panel [data-x=temizle]');
+    await p.click('.coklu-panel [data-x=tamam]');
+    await p.waitForFunction(() => !document.querySelector('#iaKaydet').disabled);
     await p.fill('[data-ekp-grup]:not([disabled]) >> nth=0', 'POMPA');
     await p.screenshot({ path: EKRAN + '/9-iceaktar.png', fullPage: true });
     await p.click('#iaKaydet');
     await p.click('.modal button:has-text("İçe Aktar")');
-    await p.waitForSelector('.toast:has-text("İçe aktarıldı: 5 iş, 1 ekipman, 1 kişi, 2 kod, 1 not")');
+    await p.waitForSelector('.toast:has-text("İçe aktarıldı: 12 iş, 1 ekipman, 2 kişi")');
     const v = g.istek({ islem: 'hepsiniGetir', token: tok });
-    const kisiAd = id => v.kisiler.find(k => k.id === id).ad;
-    assert.deepStrictEqual(v.kisiler.map(k => k.ad), ['Yiğit', 'Atacan', 'Hilal', 'Buğra Cemil', 'Cemil']);
+    const kisi = id => v.kisiler.find(k => k.id === id);
+    const kisiAd = id => kisi(id).ad + (kisi(id).aciklama ? ' (' + kisi(id).aciklama + ')' : '');
+    const sor = x => x.sorumlular ? x.sorumlular.split(',').map(kisiAd).join(',') : '';
+    assert.deepStrictEqual(v.kisiler.map(k => k.ad + '|' + k.aciklama + '|' + k.takmaAdlar), [
+      'Yiğit||', 'Atacan||', 'Hilal||Hilo', 'Buğra Cemil||Buğra', 'Mehmet|Mekanik|', 'Mehmet|Elektrik|', 'Mehmet|Tasarım|Memo', 'Cemil||']);
     const pompa = v.ekipmanlar.find(e => e.ad === 'POMPA-1');
     assert.strictEqual(pompa.grup, 'POMPA');
     assert.deepStrictEqual(v.kodlar.filter(k => k.ekipmanId === pompa.id).map(k => k.kod + '=' + k.anlam), ['P1=Test Sistemine Takılacak', 'P2=Uçağa Verilecek']);
     const bul = t => v.isler.filter(x => x.tanim === t);
-    const pas = bul('Pasivasyon & Temizlik')[0];
-    assert.strictEqual(pas.ilkBitis, '2026-12-03'); assert.strictEqual(pas.sorumlular.split(',').map(kisiAd).join(','), 'Atacan,Hilal');
+    assert.strictEqual(sor(bul('Pasivasyon & Temizlik')[0]), 'Atacan,Hilal');
+    assert.strictEqual(bul('Pasivasyon & Temizlik')[0].ilkBitis, '2026-12-03');
     const hava = bul('Hava testi')[0];
-    assert.strictEqual(hava.durum, 'BITTI'); assert.strictEqual(hava.gercekBitis, '2026-12-01'); assert.strictEqual(kisiAd(hava.sorumlular), 'Yiğit');
-    const montaj = bul('Montaj')[0];
-    assert.strictEqual(montaj.durum, 'DEVAM'); assert.strictEqual(kisiAd(montaj.sorumlular), 'Yiğit');
-    assert.ok(v.notlar.some(n => n.isId === montaj.id && n.metin === 'deneme kodları bekliyor'));
-    assert.deepStrictEqual(bul('Test').map(x => x.sorumlular.split(',').map(kisiAd).join(',')), ['Buğra Cemil,Cemil', 'Buğra Cemil']);
+    assert.deepStrictEqual([hava.durum, hava.gercekBitis, sor(hava)], ['BITTI', '2026-12-01', 'Yiğit']);
+    const montajlar = bul('Montaj');
+    assert.deepStrictEqual(montajlar.map(x => x.kod + ':' + sor(x)).sort(), [':Mehmet (Mekanik)', 'P1:Yiğit']);
+    assert.ok(v.notlar.some(n => n.isId === montajlar.find(x => x.kod === 'P1').id && n.metin === 'deneme kodları bekliyor'));
+    assert.strictEqual(sor(bul('Kontrol')[0]), '', 'elle boş bırakılan sorumlu');
+    assert.strictEqual(sor(bul('Kalibrasyon')[0]), '');
+    assert.strictEqual(bul('Kablo-Pompa bağlantısı').length, 1);
+    assert.deepStrictEqual(bul('Test').map(sor), ['Buğra Cemil,Cemil', 'Buğra Cemil']);
+    const ont = bul('Ön tasarım')[0];
+    assert.deepStrictEqual([ont.baslangicTipi, ont.baslangic, sor(ont)], ['YOK', '', 'Mehmet (Tasarım)']);
+    assert.deepStrictEqual(bul('Test-Ekipman').map(x => x.baslangicTipi + sor(x)), ['YOK']);
     assert.strictEqual(bul('Üretimde').length, 1, 'yinelenen iş aktarılmamalı');
     assert.ok(g.kok.altlar['Yedekler'].dosyalar.some(f => f.ad.includes('ICE_AKTARMA_ONCESI')), 'içe aktarma öncesi Drive yedeği alınmalı');
+    // Rapor: tarihsiz işler en altta tarihsiz satırda; aynı isimli kişiler açıklamayla
+    const alt = await p.evaluate(async () => {
+      const wb = PT.Excel.olustur(await PT.Excel.kutuphane(), { raporTarihi: '2026-12-04', baslangic: '2026-11-30', bitis: '2026-12-10' });
+      const ws = wb.worksheets[0], son = ws.getRow(ws.rowCount);
+      const m = c => { const v = son.getCell(c).value; return v && v.richText ? v.richText.map(r => r.text).join('') : (v || ''); };
+      return { b: m(2), hucreler: [4, 5, 6, 7, 8, 9].map(m).filter(x => x), montaj: JSON.stringify(ws.getSheetValues()).includes('Montaj - Mehmet (Mekanik)') };
+    });
+    assert.strictEqual(alt.b, '');
+    assert.ok(alt.hucreler.includes('Ön tasarım - Mehmet (Tasarım)'), JSON.stringify(alt));
+    assert.ok(alt.hucreler.some(h => h.includes('Yedek parça listesi - sahibi yok') && h.includes('Test-Ekipman - sahibi yok')), JSON.stringify(alt));
+    assert.ok(alt.montaj, 'aynı isimli kişi raporda açıklamayla yazılmalı');
+    // Listede tarihsiz iş "Tarih yok", filtre "Planlanacak"
+    await p.click('#sekmeler a[data-ekran=liste]');
+    await p.click('#fDurum'); await p.click('.coklu-panel label:has-text("Planlanacak")'); await p.keyboard.press('Escape');
+    await p.waitForFunction(() => document.querySelectorAll('#listeTablo tbody tr[data-id]').length === 3);
+    assert.strictEqual(await p.locator('#listeTablo tbody .tarihsiz:has-text("Tarih yok")').count(), 3);
+    // Çekmecede tarihsiz iş: "Planlanacak" seçili; tarih verilince normal işe döner
+    await p.click('#listeTablo tbody tr[data-id="' + ont.id + '"] .k-tanim');
+    assert.ok(await p.isChecked('.c-form [name=baslangicTipi][value=YOK]'));
+    await p.waitForSelector('#cOnizleme:has-text("Planlanacak")');
+    await p.check('.c-form [name=baslangicTipi][value=TARIH]');
+    await p.fill('.c-form [name=baslangic]', '2026-12-07');
+    await p.waitForSelector('#cOnizleme:has-text("07.12.2026")');
+    await p.click('.c-form button[type=submit]');
+    await p.waitForFunction(id => PT.S.isMap[id].baslangicTipi === 'TARIH' && PT.S.isMap[id].ilkBaslangic === '2026-12-07', ont.id);
+    await p.keyboard.press('Escape');
+    await p.click('#fTemizle');
   } else console.log('(Excel testi atlandı: EXCELJS_PATH yok)');
 
   // ---- Gantt ----

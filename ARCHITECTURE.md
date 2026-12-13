@@ -44,6 +44,8 @@ Gizli Google Tablo (ana veri)   +   Yıllık LOG ve ARSIV dosyaları (ayrı Goog
 - `gunTipi = TAKVIM`: her gün sayılır.
 - Bitiş = başlangıç + (süre − 1) çalışma günü.
 - Başlangıç **ya** elle tarih (`TARIH`) **ya da** öncül iş (`ONCUL`) — ikisi aynı anda değil; iş bazında seçilir.
+- **Planlanacak (`YOK`):** henüz tarih verilemeyen iş. `baslangic`/`bitis`/ilk plan boştur; listede "Tarih yok" (sıralamada sonda, Durum filtresinde "Planlanacak"),
+  Gantt'ta gösterilmez, "Yapılmadı ve Yaklaşan"a girmez. Öncülü olamaz; bağlı işi olan iş tarihsiz yapılamaz. Tarih verilince ilk plan o an oluşur.
 - `ONCUL`: öncülün bitişinden sonraki ilk çalışma günü + `bekleme` çalışma günü.
 - Döngü (A → B → A) engellenir (`DONGU`).
 - **Zincirleme kayma:** bir işin tarihi değişince öncülü o olan tüm işler (zincir boyunca) yeniden hesaplanır.
@@ -69,6 +71,9 @@ Gizli Google Tablo (ana veri)   +   Yıllık LOG ve ARSIV dosyaları (ayrı Goog
 - Dosya: `MMU Günlük Takip Planı GG.AA.xlsx`. Aptos Narrow, metni kaydır, yatay sola / dikey ortalı (başlıklar ortalı). Biçim örnek şablonla eşittir:
   genişlik A 8,89 / B 10,11 / C 9,89 / ekipman 35,78; yükseklik en az 54,6 / 47,4 / 28,8; %80 yakınlaştırma; B2–B3 #D9D9D9, zebra #F2F2F2;
   siyah ince çizgi, 2.–3. satır ve dış çerçeve kalın, veri satırlarında üst çizgi yok.
+- **Planlanacak (tarihsiz) işler** son tarih satırının altında, tarih sütunu boş tek satırda (ekipman sütununa, durum renginde). Bitti olan tarihsiz iş
+  bu satırda görünmez; gerçek bitiş gününün satırında yeşil yazılır.
+- Aynı adda birden çok aktif kişi varsa kişi adı `Ad (Açıklama)` yazılır (`S.kisiAdi`).
 - Satır 2: ekipman adları (14 pt kalın), satır 3: kod anlamları (12 pt kalın italik), satır 4+: her gün bir satır.
 - B: tarih `gg.aa.yyyy` (kalın), C: Türkçe gün adı (otomatik hesaplanır).
 - Ekipman sütunları `Ekipmanlar.sira`'ya göre; `grup` değiştiğinde çift dikey çizgi. Zebra sütun dolgusu.
@@ -84,18 +89,34 @@ Gizli Google Tablo (ana veri)   +   Yıllık LOG ve ARSIV dosyaları (ayrı Goog
   Ekipmanı seçilmemiş işler rapora girmez. Liste filtreleri rapora uygulanmaz.
 
 ### Excel'den içe aktarma (`js/iceaktar.js`, API `iceAktar`)
-- Ayrıştırma tarayıcıda (ExcelJS). B sütununda tarih olan ilk satır veri başlangıcıdır; 2 üstü ekipman başlıkları, 1 üstü kod anlamları.
-  Başlıkta ilk satır ekipman adı, `KOD: anlam` satırları kod anlamıdır. Çift kenarlık yeni grup başlatır; grup adı grubun ilk ekipmanıdır.
-- Satır biçimi `[Kod: ]Tanım[ (not)] - İsimler`. Kod `P1`, `P1&P2` gibi harf+rakam(+birleşim) olmalı. İsim kısmı yalnızca büyük harfle başlayan, en çok 3 kelimelik
-  adlardan oluşuyorsa kişi sayılır; aksi hâlde tire metnin parçasıdır.
+- Ayrıştırma tarayıcıda (ExcelJS). Gizli sayfalar atlanır. **Yerleşim otomatik:** A–D arasında en az 2 tarih içeren ilk sütun tarih sütunudur;
+  yanındaki sütun gün adıysa atlanır, sağındaki dolu başlıklar ekipmandır. Veri başlangıcının üstündeki satır tamamen `KOD: anlam` satırlarından
+  oluşuyorsa kod anlamı satırıdır, onun üstü başlıktır (yoksa hemen üstü başlık). Başlıkta ilk satır ekipman adı, `KOD: anlam` satırları kod anlamıdır.
+  Çift kenarlık yeni grup başlatır; grup adı grubun ilk ekipmanıdır.
+- Tarih sütunu boş satırlardaki maddeler **Planlanacak** (`baslangicTipi = YOK`) iş olur (aynı sütun+kod+tanım tek iş).
+- Satır biçimi `[Kod: ]Tanım[ (not)] - İsimler`; satırdaki **son** tire esas alınır, tire her boşlukla tanınır (`" - "`, `" -"`, `"- "`, `"-"`).
+  Kod `P1`, `P1&P2`, `P1, P2` gibi harf+rakam(+birleşim) olmalı. Tireden sonrası şu durumlarda kişidir: sistemde (ad/açıklama/takma ad) bilinen ad;
+  baş harfi büyük 1–3 kelime; ya da iki yanı boşluklu tireden sonra küçük harfli tek kelime (olası kişi). Ayraçlar `, ; / & + . ve`.
+  `sahibi yok`, `sahipsiz`, `yok`, `atanmadı`, `?` gibi yazılışlar sorumlusuzdur. Boşluksuz tire veya küçük harfli ad "olası kişi" olarak işaretlenir.
 - Birleştirme anahtarı: sütun + kod + normalize tanım. Ardışık günler (aradaki yalnızca çalışılmayan günler) tek iştir.
   `gunTipi` = plan günlerinde hafta sonu/tatil varsa TAKVIM, yoksa IS. `sure` = başlangıç→plan bitişi arası (gün tipine göre) gün sayısı.
 - Renk → durum: HSV tonuna göre. Yeşil varsa BITTI (gercekBitis = son yeşil). Kırmızı varsa ilk kırmızı gün = plan bitişi (gecikme raporda aynen yeniden üretilir).
   Sonra mavi İPTAL, mor ASKIDA, sarı DEVAM, kalanlar BASLANMADI. Tema renklerinden yalnızca "Vurgu 6" yeşil kabul edilir.
+- Kişi yazılışları normalize anahtara göre tek satırdır (Yigit/Yiğit aynı satır, tüm yazılışlar altında listelenir).
 - İsim benzerliği (`I.benzerlik`): Türkçe karakter/büyük-küçük/noktalama normalize, Levenshtein oranı. Tek harf farkı ≥ 0,85. Ad öneki
-  (`Buğra` ~ `Buğra Cemil`, yalnızca baştaki kelimeler) 0,9. Eşik 0,8. Öneri sırası: mevcut kişi → Excel'de daha sık geçen yazılış → kendisi.
+  (`Buğra` ~ `Buğra Cemil`, yalnızca baştaki kelimeler) 0,9. Eşik 0,8.
+- **Tahmin (`I.kisiOner`)** her yazılış için `{secim, guven, neden}` üretir:
+  1. Ad, "ad açıklama" veya takma adla birebir tek kişi → 🟢 kesin.
+  2. Birden çok aday (aynı isimli kişiler): o Excel sütununun eşlendiği ekipmanın işlerinde sorumlu olan tek aday varsa 🟡 tahmin, yoksa 🔴 seçim gerekli.
+  3. Benzer yazılış (≥ 0,8; en iyiye 0,03 yakın adaylar arasında yine ekipman geçmişiyle ayırma) → 🟡 / 🔴.
+  4. Excel'de daha sık geçen benzer yazılışla "aynı yeni kişi" → 🟡. 5. Aksi hâlde yeni kişi (baş harf büyük) → 🟡.
+  Kullanıcı değiştirince 🔵 elle. Seçenekler: sistemdeki kişi, yeni kişi (ad + açıklama), başka satırdaki yeni kişiyle aynı, boş bırak, kişi değil
+  (tanım tireli tam metne döner), işe göre (o yazılışı içeren her iş için ayrı seçim). İş satırında sorumlu elle değiştirilebilir/boşaltılabilir
+  (`sorumluOzel`). Seçim gerekli kişi veya sorumlusu seçilmemiş "işe göre" iş varken aktarım düğmesi kapalıdır.
+- "Hatırla" (varsayılan açık): hedef addan farklı yazılışlar hedef kişinin `takmaAdlar`'ına eklenir; sonraki aktarımda kesin eşleşir.
 - Sunucu (`iceAktar_`): önce tüm işleri doğrular, sonra Drive yedeği alır (başarısız olursa yine devam eder).
-  Ekipman, kişi ve kod oluşturur; aynı ad (TR büyük harf) veya aynı ekipman+kod varsa mevcut kullanılır. İstemcinin `y:`/`k:` ref'lerini ID'ye çevirir.
+  Ekipman ve kod oluşturur (aynı ad / aynı ekipman+kod varsa mevcut kullanılır). **Kişiler adla birleştirilmez**; yalnızca ad+açıklama birebir aynıysa
+  mevcut kullanılır. Takma adları ekler (tekil). İstemcinin `y:`/`k:` ref'lerini ID'ye çevirir.
   İşleri `bitisHesapla_` ile yazar: ilk plan = güncel plan, BITTI'de gercekBitis ≤ bugün. Notları ekler. Hepsi tek kilit ve toplu `setValues`. Log `ICE_AKTAR`.
 
 ### Arşiv ve yedek

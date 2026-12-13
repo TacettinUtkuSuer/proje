@@ -110,9 +110,13 @@
     },
     kisi: function (kap) {
       editor(kap, {
-        aciklama: 'Sisteme giriş yapmayan; işlere <b>Sorumlu</b> veya <b>Takip Eden</b> olarak atanan kişiler. Pasif yapılan kişi eski işlerde görünmeye devam eder.',
+        aciklama: 'Sisteme giriş yapmayan; işlere <b>Sorumlu</b> veya <b>Takip Eden</b> olarak atanan kişiler. Pasif yapılan kişi eski işlerde görünmeye devam eder. ' +
+          'Aynı isimde iki kişi varsa <b>Açıklama</b> ile ayırın (rapor ve listelerde "Ad (Açıklama)" görünür). <b>Takma adlar</b> Excel\'den içe aktarmada otomatik eşleşir.',
         anahtar: 'id', kayitlar: S().veri.kisiler.slice().sort(function (a, b) { return String(a.ad).localeCompare(String(b.ad), 'tr'); }), yeniVarsayilan: { aktif: 'EVET' },
-        kolonlar: [{ alan: 'ad', baslik: 'Ad Soyad' }, { alan: 'aktif', baslik: 'Aktif', tip: 'aktif', genislik: '70px' }],
+        kolonlar: [{ alan: 'ad', baslik: 'Ad Soyad' },
+          { alan: 'aciklama', baslik: 'Açıklama (soyad / birim)', yerTutucu: 'Aynı isimli kişileri ayırır', genislik: '200px' },
+          { alan: 'takmaAdlar', baslik: 'Takma adlar / Excel\'deki yazılışlar', yerTutucu: 'ör. Memo, Mehmo (virgülle)' },
+          { alan: 'aktif', baslik: 'Aktif', tip: 'aktif', genislik: '70px' }],
         kaydet: tanimKaydet('kisi', 'kisiler', 'id')
       });
     },

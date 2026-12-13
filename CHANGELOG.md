@@ -3,6 +3,43 @@
 Biçim: her sürümde **Kurulum gerekiyor mu?** satırı kullanıcının ne yapması gerektiğini söyler
 (bkz. docs/KURULUM.md → "Güncelleme Nasıl Yapılır?").
 
+## v1.2.0 — 2026-12-13 — Gerçek Excel yerleşimi, akıllı kişi eşleme, tarihsiz işler
+
+**Kurulum gerekiyor mu?** Evet. Apps Script güncellenmeli (docs/KURULUM.md → "Güncelleme Nasıl Yapılır?").
+Kurulumu yeniden çalıştırmak **gerekmez**: `Kisiler` sekmesindeki yeni sütunları sunucu ilk kullanımda kendisi ekler.
+
+### Eklenenler
+- **Planlanacak (tarihsiz) işler:** çekmecede Başlangıç → "Planlanacak (tarih yok)".
+  - Listede "Tarih yok" görünür ve sıralamada sona gider. Durum filtresinde "Planlanacak" seçeneği var.
+  - Gantt'ta ve "Yapılmadı ve Yaklaşan"da yer almaz.
+  - Excel raporunda en altta, tarih sütunu boş satırda durum renginde yazılır.
+  - Tarih verilince ilk plan o an oluşur. Bağlı işi olan iş tarihsiz yapılamaz.
+- **Kişilerde açıklama ve takma adlar:**
+  - Aynı isimde birden çok kişi olabilir; Açıklama (soyad/birim) ile ayrılır. Listelerde, seçimlerde ve raporda "Ad (Açıklama)" görünür.
+  - Takma adlar / Excel'deki yazılışlar (ör. "Memo") içe aktarmada otomatik eşleşir.
+- **İçe aktarma, tahmin + onay ekranı:**
+  - Her kişi yazılışı için 🟢 Kesin, 🟡 Tahmin, 🔴 Seçim gerekli veya 🔵 Elle seçildi gösterilir; nedeni yanında yazar (aynı ad, takma ad, benzer yazılış %, ekipman geçmişi).
+  - Seçenekler: sistemdeki kişi, yeni kişi (ad + açıklama), başka yazılışla aynı yeni kişi, **boş bırak**, **kişi değil** (tireden sonrası tanıma geri eklenir), **işe göre**.
+  - Aynı isimli kişilerde, o ekipmanın işlerinde sorumlu olan önerilir.
+  - Her işin sorumlusu ayrıca elle seçilebilir veya boşaltılabilir.
+  - "Sadece kontrol gerekenler" filtresi var. Seçim yapılmamış kişi kalırsa aktarım yapılamaz.
+  - "Hatırla": yazılış o kişinin takma adı olarak kaydedilir.
+
+### Değişenler
+- **İçe aktarma yerleşimi otomatik bulunuyor:**
+  - Tarih sütunu A ya da B olabilir; gün adı sütunu atlanır.
+  - Başlık ve kod anlamı satırları kendiliğinden tespit edilir (gerçek "Günlük Plan" düzeni: A tarih, B gün, C+ ekipman).
+  - Gizli sayfalar atlanır.
+  - Tarih satırlarının altındaki tarihsiz maddeler "Planlanacak" iş olarak alınır.
+- **Kişi ayırma:**
+  - Tire her boşlukla tanınır: `- Ad`, `-Ad`, `- Ad` ve `-Ad`. Satırdaki son tire esas alınır.
+  - `sahibi yok`, `Sahibi Yok`, `sahipsiz`, `yok`, `atanmadı`, `?` sorumlusuz sayılır.
+  - "CHECK-VALFLER", "POMPA-1 ..." gibi metinler bölünmez.
+  - Boşluksuz tire veya küçük harfli ad "olası kişi" olarak işaretlenir.
+- Sunucu içe aktarmada kişileri artık adla birleştirmez; eşleme arayüzde onaylanır.
+- Tanımlar'da aynı isimli ikinci kişi, açıklama yazılırsa eklenebilir.
+- Arayüz testi, `config.js`'de API adresi tanımlıyken de çalışır.
+
 ## v1.1.0 — 2026-12-13 — Excel'den içe aktarma, rapor biçimi şablona eşitlendi
 
 **Kurulum gerekiyor mu?** Evet. Apps Script güncellenmeli (yeni `iceAktar` işlemi). Bkz. docs/KURULUM.md → "Güncelleme Nasıl Yapılır?".

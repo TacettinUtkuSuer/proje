@@ -24,6 +24,10 @@
     v.notlar.forEach(function (n) { (S.notMap[n.isId] = S.notMap[n.isId] || []).push(n); });
     Object.keys(S.notMap).forEach(function (k) { S.notMap[k].sort(function (a, b) { return a.zaman < b.zaman ? -1 : 1; }); });
     S.kisiMap = {}; v.kisiler.forEach(function (k) { S.kisiMap[k.id] = k; });
+    // Aynı adda birden çok aktif kişi varsa adın yanında açıklama gösterilir
+    var adSay = {};
+    v.kisiler.forEach(function (k) { if (k.aktif !== 'HAYIR') { var a = String(k.ad).toLocaleUpperCase('tr'); adSay[a] = (adSay[a] || 0) + 1; } });
+    S.ayniAdli = adSay;
     S.ekipmanMap = {}; v.ekipmanlar.forEach(function (e) { S.ekipmanMap[e.id] = e; });
     S.kapsamMap = {}; v.kapsamlar.forEach(function (k) { S.kapsamMap[k.id] = k; });
     S.kodMap = {}; v.kodlar.forEach(function (k) { if (k.aktif !== 'HAYIR') S.kodMap[k.ekipmanId + '|' + String(k.kod).toUpperCase()] = k.anlam; });
@@ -32,7 +36,15 @@
   };
 
   // ---- Ad çözümleyiciler ----
-  S.kisiAdlari = function (liste) { return PT.idListe(liste).map(function (id) { return S.kisiMap[id] ? S.kisiMap[id].ad : '#' + id; }); };
+  /** Rapor/liste adı: aynı adda başka kişi varsa "Ad (Açıklama)" */
+  S.kisiAdi = function (k) {
+    if (!k) return '';
+    var cok = (S.ayniAdli || {})[String(k.ad).toLocaleUpperCase('tr')] > 1;
+    return k.ad + (cok && k.aciklama ? ' (' + k.aciklama + ')' : '');
+  };
+  /** Seçim listeleri için: açıklama her zaman görünür */
+  S.kisiEtiket = function (k) { return k.ad + (k.aciklama ? ' (' + k.aciklama + ')' : '') + (k.aktif === 'HAYIR' ? ' (pasif)' : ''); };
+  S.kisiAdlari = function (liste) { return PT.idListe(liste).map(function (id) { return S.kisiMap[id] ? S.kisiAdi(S.kisiMap[id]) : '#' + id; }); };
   S.ekipmanAdi = function (id) { return id && S.ekipmanMap[id] ? S.ekipmanMap[id].ad : ''; };
   S.kapsamAdi = function (id) { return id && S.kapsamMap[id] ? S.kapsamMap[id].ad : ''; };
   S.kodAnlami = function (ekpId, kod) { return kod ? (S.kodMap[ekpId + '|' + String(kod).toUpperCase()] || '') : ''; };
