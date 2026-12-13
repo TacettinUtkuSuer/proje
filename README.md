@@ -38,6 +38,7 @@ URL'yi `js/config.js`'e yaz → GitHub Pages'i aç.
 | Zaman çizelgesi | Üst menü **Gantt** |
 | Yönetici raporu | Sağ üst **⤓ Excel** → rapor tarihi ve başlangıç seçin → İndir |
 | Yedek | Tanımlar → Yedekleme |
+| Eski Excel'i aktarma | Tanımlar → **Excel'den İçe Aktar** → dosya seç → ekipman/kişi eşlemelerini kontrol et → İçe Aktar |
 
 ### Kurallar (kısaca)
 - **İlk plan** iş oluşturulduktan **8 saat** sonra kilitlenir (o süre içinde serbestçe denenebilir). Sonraki kaymalar listede `+3g` olarak görünür.
@@ -65,6 +66,7 @@ js/tanimlar.js         Tanımlar ve yönetim ekranı
 js/excel.js            Excel raporu (ExcelJS, isteğe bağlı yüklenir)
 js/gantt.js            Gantt ekranı
 js/arsiv.js            Arşiv görüntüleme, yedekleme / geri yükleme
+js/iceaktar.js         Eski Excel'den içe aktarma (ayrıştırma, isim eşleme, önizleme)
 apps-script/Code.gs    Backend (Google Apps Script'e yapıştırılır)
 docs/KURULUM.md        Kurulum ve güncelleme rehberi
 tests/                 Node + Playwright testleri (aşağıda)
@@ -78,6 +80,7 @@ CHANGELOG.md           Sürüm geçmişi
 ```bash
 node tests/backend.test.js        # API, tarih motoru, kilitler, çakışma
 node tests/arsiv-yedek.test.js    # arşiv, Drive yedeği, JSON yedek/geri yükleme
+node tests/iceaktar.test.js       # Excel'den içe aktarma (sunucu tarafı)
 node tests/ui.test.js             # uçtan uca arayüz (Playwright). Excel adımı için: EXCELJS_PATH=.../exceljs.min.js
 ```
 

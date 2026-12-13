@@ -13,7 +13,7 @@
   var EXCELJS_URL = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
   var FONT = 'Aptos Narrow';
   var RENK = { BASLANMADI: 'FF000000', DEVAM: 'FFBF8F00', BITTI: 'FF00B050', GECIKTI: 'FFFF0000', ASKIDA: 'FF7030A0', IPTAL: 'FF0070C0' };
-  var ZEBRA = 'FFF2F2F2', KOYU_GRI = 'FF808080', GRI = 'FFD9D9D9';
+  var ZEBRA = 'FFF2F2F2', GRI = 'FFD9D9D9'; // şablondaki tema tonları: beyaz -%5 ve -%15
   var MAKS_GUN = 1500;
 
   function kutuphane() {
@@ -109,32 +109,34 @@
     var wb = new ExcelJS.Workbook();
     wb.creator = 'Proje Takip';
     wb.created = new Date();
-    var ws = wb.addWorksheet('Takip Planı', { views: [{ state: 'frozen', xSplit: 3, ySplit: 3, topLeftCell: 'D4', activeCell: 'D4' }] });
-    var EKP_GEN = 36, ilkSutun = 4, sonSutun = ilkSutun + v.ekipmanlar.length - 1;
-    ws.getColumn(1).width = 3;
-    ws.getColumn(2).width = 11;
-    ws.getColumn(3).width = 11;
+    var ws = wb.addWorksheet('Takip Planı', { views: [{ state: 'frozen', xSplit: 3, ySplit: 3, topLeftCell: 'D4', activeCell: 'D4', zoomScale: 80 }] });
+    var EKP_GEN = 35.78, ilkSutun = 4, sonSutun = ilkSutun + v.ekipmanlar.length - 1;
+    ws.getColumn(1).width = 8.89;
+    ws.getColumn(2).width = 10.11;
+    ws.getColumn(3).width = 9.89;
     v.ekipmanlar.forEach(function (e, i) { ws.getColumn(ilkSutun + i).width = EKP_GEN; });
 
     var font = function (boyut, kalin, ek) { return Object.assign({ name: FONT, size: boyut, bold: !!kalin }, ek || {}); };
-    var ince = { style: 'thin', color: { argb: 'FFA6A6A6' } }, orta = { style: 'medium' }, cift = { style: 'double' };
+    var ince = { style: 'thin' }, orta = { style: 'medium' }, cift = { style: 'double' };
     var sonSatir = 3 + v.gunler.length;
     function grupSiniri(i) { // i. ekipmandan önce grup değişiyor mu
       return i > 0 && String(v.ekipmanlar[i].grup || '') !== String(v.ekipmanlar[i - 1].grup || '');
     }
     function kenar(satir, sutun) {
-      var b = { top: ince, bottom: ince, left: ince, right: ince };
-      if (sutun === 2) b.left = orta;
-      if (sutun === 3) b.right = orta;
+      // Şablondaki gibi: veri satırlarında üst çizgi yok (bir üstteki satırın alt çizgisi görünür)
+      var b = { top: satir >= 4 ? undefined : ince, bottom: ince, left: ince, right: ince };
+      if (sutun === 2) { b.left = orta; delete b.right; }   // tarih + gün adı tek blok gibi görünür
+      if (sutun === 3) { b.right = orta; delete b.left; }
       if (sutun === sonSutun || (sutun === 3 && !v.ekipmanlar.length)) b.right = orta;
-      if (satir === 2) b.top = orta;
-      if (satir === 3) b.bottom = orta;
+      if (satir === 2 || satir === 3) { b.top = orta; b.bottom = orta; }
       if (satir === sonSatir) b.bottom = orta;
       var i = sutun - ilkSutun;
       if (i >= 0 && i < v.ekipmanlar.length) {
         if (grupSiniri(i)) b.left = cift;
         if (i + 1 < v.ekipmanlar.length && grupSiniri(i + 1)) b.right = cift;
       }
+      if (sutun === ilkSutun) delete b.left; // C sütununun kalın sağ çizgisi yeterli
+      if (!b.top) delete b.top;
       return b;
     }
     function zebra(sutun) { var i = sutun - ilkSutun; return i >= 0 && i % 2 === 1 ? { type: 'pattern', pattern: 'solid', fgColor: { argb: ZEBRA } } : null; }
@@ -142,7 +144,7 @@
     // --- 2. satır: ekipman adları ---
     ws.mergeCells(2, 2, 2, 3);
     var r2 = ws.getRow(2);
-    r2.getCell(2).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: KOYU_GRI } };
+    r2.getCell(2).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: GRI } };
     var maks2 = 1;
     v.ekipmanlar.forEach(function (e, i) {
       var c = r2.getCell(ilkSutun + i);
@@ -153,10 +155,10 @@
       var c2 = r2.getCell(s2);
       c2.font = font(14, true);
       c2.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-      c2.border = kenar(2, s2);
+      c2.border = s2 <= 3 ? { top: orta, bottom: orta, left: orta, right: orta } : kenar(2, s2);
       if (s2 >= ilkSutun && zebra(s2)) c2.fill = zebra(s2);
     }
-    r2.height = Math.max(20, maks2 * 19);
+    r2.height = Math.max(54.6, maks2 * 19);
 
     // --- 3. satır: kod anlamları ---
     ws.mergeCells(3, 2, 3, 3);
@@ -169,12 +171,12 @@
     });
     for (var s3 = 2; s3 <= Math.max(3, sonSutun); s3++) {
       var c3 = r3.getCell(s3);
-      c3.font = font(12, true, { italic: s3 >= ilkSutun });
-      c3.alignment = { horizontal: 'left', vertical: 'top', wrapText: true };
-      c3.border = kenar(3, s3);
+      c3.font = font(12, true, { italic: true });
+      c3.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
+      c3.border = s3 <= 3 ? { top: orta, bottom: orta, left: orta, right: orta } : kenar(3, s3);
       if (s3 >= ilkSutun && zebra(s3)) c3.fill = zebra(s3);
     }
-    r3.height = Math.max(18, maks3 * 16);
+    r3.height = Math.max(47.4, maks3 * 16);
 
     // --- 4. satırdan itibaren: günler ---
     v.gunler.forEach(function (gun, gi) {
@@ -204,14 +206,16 @@
           maks = Math.max(maks, satirSayisi(ogeler.map(function (x) { return x.metin; }).join('\n'), EKP_GEN));
         }
         c.font = font(11, false);
-        c.alignment = { horizontal: 'left', vertical: 'top', wrapText: true };
+        c.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
         c.border = kenar(sn, sut);
         if (zebra(sut)) c.fill = zebra(sut);
       });
-      row.height = Math.max(15, maks * 15);
+      row.height = Math.max(28.8, maks * 15);
     });
     return wb;
   };
+
+  X.kutuphane = kutuphane;
 
   X.dosyaAdi = function (raporTarihi) {
     var p = raporTarihi.split('-');

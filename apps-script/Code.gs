@@ -16,7 +16,7 @@
 // =====================================================================
 // AYARLAR
 // =====================================================================
-var APP_VERSION = '1.0.0';
+var APP_VERSION = '1.1.0';
 var TZ = 'Europe/Istanbul';
 var DUZELTME_SURESI_SAAT = 8;                 // İlk plan ve gerçek bitiş bu süre sonunda kilitlenir
 var OTURUM_SURESI_GUN = 30;                   // Oturum (token) geçerlilik süresi
@@ -127,7 +127,8 @@ var ISLEMLER = {
   arsivGetir:      { fn: function (v) { return arsivGetir_(v); } },
   yedekAl:         { fn: function (v, k) { return yedekAl_(k); } },
   yedekGeriYukle:  { yazma: true, fn: function (v, k) { return yedekGeriYukle_(v, k); } },
-  driveYedekAl:    { fn: function () { return { yedek: driveYedek_('ELLE') }; } }
+  driveYedekAl:    { fn: function () { return { yedek: driveYedek_('ELLE') }; } },
+  iceAktar:        { yazma: true, fn: function (v, k) { return iceAktar_(v, k); } }
 };
 
 function istekIsle_(istek) {
@@ -1234,4 +1235,127 @@ function yedekGeriYukle_(veri, kullanici) {
   kullaniciOnbellekTemizle_();
   logYaz_([[simdi_(), kullanici.kullaniciAdi, 'GERI_YUKLEME', '*', '', 'yedek', onceki, (y.meta.zaman || '') + ' / ' + JSON.stringify(sayilar)]]);
   return { sayilar: sayilar, oncekiYedek: onceki };
+}
+
+// =====================================================================
+// EXCEL'DEN İÇE AKTARMA (eski elle tutulan yönetici Excel'i)
+// İstemci Excel'i ayrıştırır, kullanıcı eşlemeleri onaylar; burada tek kilit altında toplu yazılır.
+// veri: { ekipmanlar:[{ref, ad, grup}], kisiler:[{ref, ad}], kodlar:[{ekipmanId, kod, anlam}],
+//         isler:[{ekipmanId, kod, tanim, sorumlular:[], sure, gunTipi, baslangic, durum, gercekBitis, notlar:[]}] }
+// ekipmanId / sorumlular değerleri mevcut ID ya da yeni kaydın ref'i ("y:..." / "k:...") olabilir.
+// =====================================================================
+var ICE_AKTAR_LIMIT = 3000;
+
+function satirlarEkle_(t, liste) {
+  if (!liste.length) return;
+  var ilk = t.sh.getLastRow() + 1;
+  var satirlar = liste.map(function (o) { return satirDizisi_(t, o, null); });
+  t.sh.getRange(ilk, 1, satirlar.length, t.sutunSayisi).setNumberFormat('@').setValues(satirlar);
+}
+
+function iceAktar_(veri, kullanici) {
+  var gelenIsler = Array.isArray(veri.isler) ? veri.isler : [];
+  if (!gelenIsler.length) throw new Hata('EKSIK_ALAN', 'Aktarılacak iş yok.');
+  if (gelenIsler.length > ICE_AKTAR_LIMIT) throw new Hata('GECERSIZ_ISTEK', 'Tek seferde en fazla ' + ICE_AKTAR_LIMIT + ' iş aktarılabilir.');
+  // Önce tüm işler doğrulanır: hata varsa hiçbir şey yazılmaz (yarım aktarım olmaz)
+  gelenIsler.forEach(function (g, i) {
+    var ad = 'Satır ' + (i + 1) + ' (' + String(g.tanim || '').slice(0, 40) + '): ';
+    if (!String(g.tanim || '').trim()) throw new Hata('EKSIK_ALAN', ad + 'tanım boş.');
+    if (!tarihGecerli_(g.baslangic)) throw new Hata('GECERSIZ_TARIH', ad + 'başlangıç tarihi geçersiz.');
+    var n = parseInt(g.sure, 10);
+    if (isNaN(n) || n < 1 || n > 3650) throw new Hata('GECERSIZ_SURE', ad + 'süre 1-3650 olmalı.');
+  });
+  var onceki = null;
+  try { onceki = driveYedek_('ICE_AKTARMA_ONCESI'); } catch (e) { onceki = null; } // yedek alınamazsa aktarım yine yapılır
+  var simdi = simdi_(), bugun = bugun_(), ka = kullanici.kullaniciAdi;
+  var log = [];
+  var buyuk = function (x) { return String(x || '').trim().toLocaleUpperCase('tr'); };
+  var maksSira = function (liste) { var m = 0; liste.forEach(function (x) { m = Math.max(m, parseInt(x.sira, 10) || 0); }); return m; };
+
+  // --- Ekipmanlar ---
+  var eT = tablo_('Ekipmanlar'), ekipmanlar = satirlariOku_(eT);
+  var ekpRef = {}, yeniEkp = [], sira = maksSira(ekipmanlar);
+  ekipmanlar.forEach(function (e) { ekpRef[String(e.id)] = String(e.id); });
+  (veri.ekipmanlar || []).forEach(function (g) {
+    var ad = String(g.ad || '').trim();
+    if (!ad || !g.ref) return;
+    var var_ = ekipmanlar.concat(yeniEkp).filter(function (e) { return aktifMi_(e.aktif) && buyuk(e.ad) === buyuk(ad); })[0];
+    if (var_) { ekpRef[g.ref] = String(var_.id); return; }
+    var e = { id: yeniTanimId_(ekipmanlar.concat(yeniEkp)), ad: ad, grup: String(g.grup || '').trim(), sira: String(++sira), aktif: 'EVET' };
+    yeniEkp.push(e);
+    ekpRef[g.ref] = e.id;
+    log.push([simdi, ka, 'ICE_AKTAR', 'Ekipmanlar', e.id, 'ad', '', ad]);
+  });
+  satirlarEkle_(eT, yeniEkp);
+
+  // --- Kişiler ---
+  var kT = tablo_('Kisiler'), kisiler = satirlariOku_(kT);
+  var kisiRef = {}, yeniKisi = [];
+  kisiler.forEach(function (k) { kisiRef[String(k.id)] = String(k.id); });
+  (veri.kisiler || []).forEach(function (g) {
+    var ad = String(g.ad || '').trim();
+    if (!ad || !g.ref) return;
+    var var_ = kisiler.concat(yeniKisi).filter(function (k) { return aktifMi_(k.aktif) && buyuk(k.ad) === buyuk(ad); })[0];
+    if (var_) { kisiRef[g.ref] = String(var_.id); return; }
+    var k = { id: yeniTanimId_(kisiler.concat(yeniKisi)), ad: ad, aktif: 'EVET' };
+    yeniKisi.push(k);
+    kisiRef[g.ref] = k.id;
+    log.push([simdi, ka, 'ICE_AKTAR', 'Kisiler', k.id, 'ad', '', ad]);
+  });
+  satirlarEkle_(kT, yeniKisi);
+
+  // --- Kod anlamları (aynı ekipmanda aynı kod varsa atlanır) ---
+  var kodT = tablo_('KodAnlamlari'), kodlar = satirlariOku_(kodT), yeniKod = [];
+  var kodSira = maksSira(kodlar);
+  (veri.kodlar || []).forEach(function (g) {
+    var ekpId = ekpRef[String(g.ekipmanId)], kod = String(g.kod || '').trim();
+    if (!ekpId || !kod) return;
+    var var_ = kodlar.concat(yeniKod).some(function (k) { return aktifMi_(k.aktif) && String(k.ekipmanId) === ekpId && buyuk(k.kod) === buyuk(kod); });
+    if (var_) return;
+    var k = { id: yeniTanimId_(kodlar.concat(yeniKod)), ekipmanId: ekpId, kod: kod, anlam: String(g.anlam || '').trim(), sira: String(++kodSira), aktif: 'EVET' };
+    yeniKod.push(k);
+    log.push([simdi, ka, 'ICE_AKTAR', 'KodAnlamlari', k.id, 'kod', '', kod]);
+  });
+  satirlarEkle_(kodT, yeniKod);
+
+  // --- İşler ---
+  var iT = tablo_('Isler'), idSet = {};
+  satirlariOku_(iT).forEach(function (x) { idSet[x.id] = true; });
+  var tatilSet = tatilSet_(satirlariOku_(tablo_('Tatiller')));
+  var yeniIsler = [], yeniNotlar = [];
+  gelenIsler.forEach(function (g) {
+    var tanim = String(g.tanim || '').trim();
+    var sure = parseInt(g.sure, 10);
+    var gunTipi = GUN_TIPLERI.indexOf(g.gunTipi) >= 0 ? g.gunTipi : 'IS';
+    var durum = DURUMLAR.indexOf(g.durum) >= 0 ? g.durum : 'BASLANMADI';
+    var r = bitisHesapla_(g.baslangic, sure, gunTipi, tatilSet);
+    var sorumlular = (Array.isArray(g.sorumlular) ? g.sorumlular : []).map(function (x) { return kisiRef[String(x)]; }).filter(function (x) { return x; });
+    var is = {
+      id: yeniIsId_(idSet), tanim: tanim, ekipmanId: ekpRef[String(g.ekipmanId)] || '', kod: String(g.kod || '').trim(),
+      kapsamId: '', ustIsId: '', sorumlular: idListesi_(sorumlular), takipEdenler: '',
+      sure: String(sure), gunTipi: gunTipi, baslangicTipi: 'TARIH', baslangic: r.baslangic, onculId: '', bekleme: '0',
+      bitis: r.bitis, ilkBaslangic: r.baslangic, ilkBitis: r.bitis, durum: durum, durumZamani: simdi,
+      gercekBitis: '', gercekBitisZamani: '', olusturan: ka, olusturmaZamani: simdi, guncelleyen: ka, guncellemeZamani: simdi, rev: '1'
+    };
+    if (durum === 'BITTI') {
+      var gb = tarihGecerli_(g.gercekBitis) ? g.gercekBitis : r.bitis;
+      if (gb > bugun) gb = bugun;
+      is.gercekBitis = gb;
+      is.gercekBitisZamani = simdi;
+    }
+    idSet[is.id] = true;
+    yeniIsler.push(is);
+    (Array.isArray(g.notlar) ? g.notlar : []).forEach(function (m) {
+      m = String(m || '').trim().slice(0, 5000);
+      if (m) yeniNotlar.push({ id: Utilities.getUuid().replace(/-/g, '').slice(0, 12), isId: is.id, zaman: simdi, kullanici: ka, metin: m });
+    });
+    log.push([simdi, ka, 'ICE_AKTAR', 'Isler', is.id, 'tanim', '', tanim]);
+  });
+  satirlarEkle_(iT, yeniIsler);
+  satirlarEkle_(tablo_('Notlar'), yeniNotlar);
+
+  var uyari = logYaz_(log);
+  var sonuc = { oncekiYedek: onceki, ozet: { ekipman: yeniEkp.length, kisi: yeniKisi.length, kod: yeniKod.length, is: yeniIsler.length, not: yeniNotlar.length } };
+  if (uyari) sonuc.uyari = uyari;
+  return sonuc;
 }

@@ -66,8 +66,10 @@ Gizli Google Tablo (ana veri)   +   Yıllık LOG ve ARSIV dosyaları (ayrı Goog
 | İptal | IPTAL | mavi | mavi |
 
 ### Excel raporu
-- Dosya: `MMU Günlük Takip Planı GG.AA.xlsx`. Aptos Narrow, metni kaydır.
-- Satır 2: ekipman adları (14 pt kalın), satır 3: kod anlamları (12 pt kalın), satır 4+: her gün bir satır.
+- Dosya: `MMU Günlük Takip Planı GG.AA.xlsx`. Aptos Narrow, metni kaydır, yatay sola / dikey ortalı (başlıklar ortalı). Biçim örnek şablonla eşittir:
+  genişlik A 8,89 / B 10,11 / C 9,89 / ekipman 35,78; yükseklik en az 54,6 / 47,4 / 28,8; %80 yakınlaştırma; B2–B3 #D9D9D9, zebra #F2F2F2;
+  siyah ince çizgi, 2.–3. satır ve dış çerçeve kalın, veri satırlarında üst çizgi yok.
+- Satır 2: ekipman adları (14 pt kalın), satır 3: kod anlamları (12 pt kalın italik), satır 4+: her gün bir satır.
 - B: tarih `gg.aa.yyyy` (kalın), C: Türkçe gün adı (otomatik hesaplanır).
 - Ekipman sütunları `Ekipmanlar.sira`'ya göre; `grup` değiştiğinde çift dikey çizgi. Zebra sütun dolgusu.
 - Bölmeleri dondur **D4** (ilk 3 satır ve A–C sütunları sabit). Hiçbir satır/sütun gizlenmez.
@@ -80,6 +82,21 @@ Gizli Google Tablo (ana veri)   +   Yıllık LOG ve ARSIV dosyaları (ayrı Goog
 - Gün bazlı renk algoritması `js/excel.js → X.isGunleri`: gecikme başlangıcı = min(ilkBitis, bitis); bitmemiş işte bu gün rapor tarihinden
   önceyse o günden rapor tarihine kadar kırmızı. Bitmiş işte ilkBitis ≤ gün < gercekBitis kırmızı, diğerleri yeşil.
   Ekipmanı seçilmemiş işler rapora girmez. Liste filtreleri rapora uygulanmaz.
+
+### Excel'den içe aktarma (`js/iceaktar.js`, API `iceAktar`)
+- Ayrıştırma tarayıcıda (ExcelJS). B sütununda tarih olan ilk satır veri başlangıcıdır; 2 üstü ekipman başlıkları, 1 üstü kod anlamları.
+  Başlıkta ilk satır ekipman adı, `KOD: anlam` satırları kod anlamıdır. Çift kenarlık yeni grup başlatır; grup adı grubun ilk ekipmanıdır.
+- Satır biçimi `[Kod: ]Tanım[ (not)] - İsimler`. Kod `P1`, `P1&P2` gibi harf+rakam(+birleşim) olmalı. İsim kısmı yalnızca büyük harfle başlayan, en çok 3 kelimelik
+  adlardan oluşuyorsa kişi sayılır; aksi hâlde tire metnin parçasıdır.
+- Birleştirme anahtarı: sütun + kod + normalize tanım. Ardışık günler (aradaki yalnızca çalışılmayan günler) tek iştir.
+  `gunTipi` = plan günlerinde hafta sonu/tatil varsa TAKVIM, yoksa IS. `sure` = başlangıç→plan bitişi arası (gün tipine göre) gün sayısı.
+- Renk → durum: HSV tonuna göre. Yeşil varsa BITTI (gercekBitis = son yeşil). Kırmızı varsa ilk kırmızı gün = plan bitişi (gecikme raporda aynen yeniden üretilir).
+  Sonra mavi İPTAL, mor ASKIDA, sarı DEVAM, kalanlar BASLANMADI. Tema renklerinden yalnızca "Vurgu 6" yeşil kabul edilir.
+- İsim benzerliği (`I.benzerlik`): Türkçe karakter/büyük-küçük/noktalama normalize, Levenshtein oranı. Tek harf farkı ≥ 0,85. Ad öneki
+  (`Buğra` ~ `Buğra Cemil`, yalnızca baştaki kelimeler) 0,9. Eşik 0,8. Öneri sırası: mevcut kişi → Excel'de daha sık geçen yazılış → kendisi.
+- Sunucu (`iceAktar_`): önce tüm işleri doğrular, sonra Drive yedeği alır (başarısız olursa yine devam eder).
+  Ekipman, kişi ve kod oluşturur; aynı ad (TR büyük harf) veya aynı ekipman+kod varsa mevcut kullanılır. İstemcinin `y:`/`k:` ref'lerini ID'ye çevirir.
+  İşleri `bitisHesapla_` ile yazar: ilk plan = güncel plan, BITTI'de gercekBitis ≤ bugün. Notları ekler. Hepsi tek kilit ve toplu `setValues`. Log `ICE_AKTAR`.
 
 ### Arşiv ve yedek
 - **Arşiv:** `BITTI` / `IPTAL` işler `durumZamani`'ndan 30 gün sonra (`ARSIV_GUN`) her gece `gunlukArsiv` ile, kilit altında,
@@ -106,7 +123,7 @@ Gizli Google Tablo (ana veri)   +   Yıllık LOG ve ARSIV dosyaları (ayrı Goog
   Yazma: API → `S.yazmaSonrasi(y, uygula)`; araya başka yazma girdiyse (`veriSurumu` atladıysa) tam veri tazelenir.
 - ESC davranışı tek yerde: `PT.UI.escEkle` yığını (en son açılan pencere/menü/çekmece kapanır).
 - Liste ve Gantt aynı filtreyi (`PT.Filtre.d`, localStorage `pt_filtre`) ve aç/kapa durumunu (`pt_kapali`) kullanır.
-- localStorage anahtarları: `pt_oturum`, `pt_api_url`, `pt_veri` (önbellek), `pt_tema`, `pt_filtre`, `pt_kapali`, `pt_siralama`, `pt_gantt`, `pt_excel`, `pt_tanim_sekme`.
+- localStorage anahtarları: `pt_oturum`, `pt_api_url`, `pt_veri` (önbellek), `pt_tema`, `pt_filtre`, `pt_kapali`, `pt_siralama`, `pt_gantt`, `pt_excel`, `pt_tanim_sekme`. (İçe aktarma ekranı durumu yalnızca bellekte tutulur.)
 
 ## Dosyalar
 | Dosya | Görev |
@@ -125,6 +142,7 @@ Git akışı: geliştirme dalında çalışılır, iş bitince `main`'e merge ed
 - `node tests/backend.test.js`: tarih motoru, döngü, hiyerarşi, zincirleme kayma, baseline/gerçek bitiş kilidi, çakışma, giriş/oturum, tanımlar.
 - `node tests/arsiv-yedek.test.js`: arşiv kuralları, Drive yedek saklama, JSON yedek/geri yükleme, ID sayacı.
 - `node tests/ui.test.js`: Playwright ile uçtan uca (giriş, iş ekleme, not, ESC, zincirleme uyarı, hızlı durum, filtreler, tema,
-  tanımlar, Excel, Gantt, arşiv, yedek indir/geri yükle). Ekran görüntüleri `tests/ekran/` (git dışı).
+  tanımlar, Excel, Excel'den içe aktarma, Gantt, arşiv, yedek indir/geri yükle). Tarayıcı saati 04.12.2026'ya sabitlenir. Ekran görüntüleri `tests/ekran/` (git dışı).
+- `node tests/iceaktar.test.js`: içe aktarma doğrulaması (yarım yazım yok), tekrar eden ad/kod, ref çözümleme, tarih hesabı, not, Drive yedeği.
   Excel adımı için ExcelJS dosyası gerekir: `EXCELJS_PATH=/yol/exceljs.min.js node tests/ui.test.js`.
-Her değişiklikten sonra üçü de çalıştırılmalı.
+Her değişiklikten sonra dördü de çalıştırılmalı.

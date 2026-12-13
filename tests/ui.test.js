@@ -48,6 +48,8 @@ const sunucu = http.createServer((q, r) => {
     const y = g.istek(JSON.parse(r.request().postData()));
     await r.fulfill({ contentType: 'application/json', body: JSON.stringify(y) });
   });
+  // Tarayıcı saati sahte sunucu saatiyle aynı güne sabitlenir (test gerçek tarihten bağımsız olsun)
+  await p.clock.setFixedTime(new Date('2026-12-04T10:00:00Z'));
   await p.goto('http://127.0.0.1:' + sunucu.address().port + '/index.html');
   await p.fill('#apiUrl', 'https://script.google.com/macros/s/test/exec');
   await p.fill('#kAdi', 'utku'); await p.fill('#sifre', 'sifre123');
@@ -149,6 +151,76 @@ const sunucu = http.createServer((q, r) => {
     assert.strictEqual(await p.evaluate(() => PT.Excel.dosyaAdi('2026-12-04')), 'MMU Günlük Takip Planı 04.12.xlsx');
     await dl.saveAs(EKRAN + '/rapor.xlsx');
     console.log('Excel kaydedildi: ' + EKRAN + '/rapor.xlsx');
+
+    // ---- Excel'den içe aktarma: eski elle tutulan Excel (renkli satırlar, yazım hatalı / yinelenen isimler) ----
+    const b64 = await p.evaluate(async () => {
+      const X = await PT.Excel.kutuphane();
+      const wb = new X.Workbook(), ws = wb.addWorksheet('Plan');
+      ws.mergeCells('B2:C2'); ws.mergeCells('B3:C3');
+      ['ANA TEST SİSTEMİ', 'KOMPRESÖR', 'POMPA-1\nP1: Test Sistemine Takılacak', 'asd'].forEach((h, i) => { ws.getCell(2, 4 + i).value = h; });
+      ws.getCell(3, 6).value = 'P2: Uçağa Verilecek';
+      ws.getCell(2, 7).border = { left: { style: 'double' } };
+      const R = { K: 'FFFF0000', Y: 'FF00B050', S: 'FFBF8F00', B: 'FF000000' };
+      const satir = (t, r) => ({ text: t, font: { color: { argb: R[r] } } });
+      const yaz = (gun, sutun, satirlar) => {
+        const c = ws.getCell(4 + gun, sutun);
+        c.value = { richText: satirlar.map((x, j) => satir(x[0] + (j < satirlar.length - 1 ? '\n' : ''), x[1])) };
+      };
+      for (let i = 0; i < 7; i++) { ws.getCell(4 + i, 2).value = new Date(Date.UTC(2026, 10, 30 + i)); ws.getCell(4 + i, 3).value = 'gün'; }
+      // KOMPRESÖR: Pzt-Sal yeşil (Bitti) + boş kod satırı
+      yaz(0, 5, [['P1: Hava testi - Yiğit', 'Y'], ['P2: ', 'B']]); yaz(1, 5, [['P1: Hava testi - Yiğit', 'Y'], ['P2:', 'B']]);
+      // ANA: Pzt-Çar siyah, Per-Cum kırmızı (gecikmiş, ilk plan bitişi Perşembe)
+      ['B', 'B', 'B', 'K', 'K'].forEach((r, i) => yaz(i, 4, [['Pasivasyon & Temizlik - Atacan, Hilal', r]]));
+      // POMPA-1: sarı (Devam) + parantez not + yazım hatası "Yigit"; "Test" iki ayrı dönem, "Bugra"/"Buğra" ~ mevcut "Buğra Cemil" (ad eşleşmesi)
+      yaz(0, 6, [['Test - Buğra.Cemil', 'B']]);
+      yaz(1, 6, [['P1: Montaj (deneme kodları bekliyor) - Yigit', 'S']]); yaz(2, 6, [['P1: Montaj (deneme kodları bekliyor) - Yigit', 'S']]);
+      yaz(3, 6, [['Test - Bugra', 'B']]); yaz(4, 6, [['Test - Bugra', 'B']]);
+      // asd (mevcut "ASD" ile eşleşmeli): sistemde zaten olan iş
+      for (let i = 1; i < 7; i++) yaz(i, 7, [['Üretimde', 'S']]);
+      const buf = await wb.xlsx.writeBuffer();
+      let s = ''; new Uint8Array(buf).forEach(x => { s += String.fromCharCode(x); }); return btoa(s);
+    });
+    const eskiYol = EKRAN + '/eski-plan.xlsx';
+    fs.writeFileSync(eskiYol, Buffer.from(b64, 'base64'));
+    await p.click('#sekmeler a[data-ekran=tanimlar]');
+    await p.click('#tanimSekmeler button[data-s=iceaktar]');
+    await p.setInputFiles('#iaDosya', eskiYol);
+    await p.waitForSelector('#iaKaydet');
+    const oneri = await p.evaluate(() => ({
+      ekp: PT.IceAktar.durum.ekp.map(e => e.ad + '>' + e.hedef + '|' + e.grup),
+      kisi: PT.IceAktar.durum.kisi.map(k => k.ad + '>' + k.hedef),
+      isler: PT.IceAktar.durum.isler.map(x => [x.tanim, x.kod, x.baslangic, x.planBitis, x.durum, x.gunTipi, x.sure, x.secili].join('|'))
+    }));
+    assert.deepStrictEqual(oneri.ekp, ['ANA TEST SİSTEMİ>ANA TEST SİSTEMİ|ANA TEST SİSTEMİ', 'KOMPRESÖR>KOMPRESÖR|ANA TEST SİSTEMİ', 'POMPA-1>POMPA-1|ANA TEST SİSTEMİ', 'asd>ASD|asd']);
+    assert.deepStrictEqual(oneri.kisi.sort(), ['Atacan>Atacan', 'Bugra>Buğra Cemil', 'Buğra>Buğra Cemil', 'Cemil>Cemil', 'Hilal>Hilal', 'Yigit>Yiğit', 'Yiğit>Yiğit']);
+    assert.ok(oneri.isler.includes('Pasivasyon & Temizlik||2026-11-30|2026-12-03|BASLANMADI|IS|4|true'), oneri.isler.join('\n'));
+    assert.ok(oneri.isler.includes('Hava testi|P1|2026-11-30|2026-12-01|BITTI|IS|2|true'));
+    assert.ok(oneri.isler.includes('Montaj|P1|2026-12-01|2026-12-02|DEVAM|IS|2|true'));
+    assert.ok(oneri.isler.includes('Test||2026-11-30|2026-11-30|BASLANMADI|IS|1|true'));
+    assert.ok(oneri.isler.includes('Test||2026-12-03|2026-12-04|BASLANMADI|IS|2|true'));
+    assert.ok(oneri.isler.includes('Üretimde||2026-12-01|2026-12-06|DEVAM|TAKVIM|6|false'), 'sistemde olan iş seçilmemeli');
+    await p.fill('[data-ekp-grup]:not([disabled]) >> nth=0', 'POMPA');
+    await p.screenshot({ path: EKRAN + '/9-iceaktar.png', fullPage: true });
+    await p.click('#iaKaydet');
+    await p.click('.modal button:has-text("İçe Aktar")');
+    await p.waitForSelector('.toast:has-text("İçe aktarıldı: 5 iş, 1 ekipman, 1 kişi, 2 kod, 1 not")');
+    const v = g.istek({ islem: 'hepsiniGetir', token: tok });
+    const kisiAd = id => v.kisiler.find(k => k.id === id).ad;
+    assert.deepStrictEqual(v.kisiler.map(k => k.ad), ['Yiğit', 'Atacan', 'Hilal', 'Buğra Cemil', 'Cemil']);
+    const pompa = v.ekipmanlar.find(e => e.ad === 'POMPA-1');
+    assert.strictEqual(pompa.grup, 'POMPA');
+    assert.deepStrictEqual(v.kodlar.filter(k => k.ekipmanId === pompa.id).map(k => k.kod + '=' + k.anlam), ['P1=Test Sistemine Takılacak', 'P2=Uçağa Verilecek']);
+    const bul = t => v.isler.filter(x => x.tanim === t);
+    const pas = bul('Pasivasyon & Temizlik')[0];
+    assert.strictEqual(pas.ilkBitis, '2026-12-03'); assert.strictEqual(pas.sorumlular.split(',').map(kisiAd).join(','), 'Atacan,Hilal');
+    const hava = bul('Hava testi')[0];
+    assert.strictEqual(hava.durum, 'BITTI'); assert.strictEqual(hava.gercekBitis, '2026-12-01'); assert.strictEqual(kisiAd(hava.sorumlular), 'Yiğit');
+    const montaj = bul('Montaj')[0];
+    assert.strictEqual(montaj.durum, 'DEVAM'); assert.strictEqual(kisiAd(montaj.sorumlular), 'Yiğit');
+    assert.ok(v.notlar.some(n => n.isId === montaj.id && n.metin === 'deneme kodları bekliyor'));
+    assert.deepStrictEqual(bul('Test').map(x => x.sorumlular.split(',').map(kisiAd).join(',')), ['Buğra Cemil,Cemil', 'Buğra Cemil']);
+    assert.strictEqual(bul('Üretimde').length, 1, 'yinelenen iş aktarılmamalı');
+    assert.ok(g.kok.altlar['Yedekler'].dosyalar.some(f => f.ad.includes('ICE_AKTARMA_ONCESI')), 'içe aktarma öncesi Drive yedeği alınmalı');
   } else console.log('(Excel testi atlandı: EXCELJS_PATH yok)');
 
   // ---- Gantt ----

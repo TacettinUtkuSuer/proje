@@ -325,3 +325,20 @@ table.liste.arsiv th { position: static; }
 .yedek-kutu.tehlikeli { border-color: rgba(234, 134, 134, .45); }
 .ozet-tablo { border-collapse: collapse; margin: 8px 0; }
 .ozet-tablo td, .ozet-tablo th { padding: 3px 14px 3px 0; text-align: left; font-size: 13px; }
+
+/* ---------- Excel'den İçe Aktar ---------- */
+.ia-baslik { margin: 22px 0 4px; font-size: 15px; }
+.ia-tablo td input[type=text] { width: 100%; }
+.ia-tablo tr.ia-uyari td { background: rgba(231, 163, 95, .10); }
+.ia-rozet { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 8px; white-space: nowrap; }
+.ia-mevcut { color: var(--d-bitti); background: var(--d-bitti-z); }
+.ia-yeni { color: var(--vurgu); background: rgba(122, 162, 247, .14); }
+.ia-yok { color: var(--metin-2); background: var(--panel-2); }
+.ia-birlesik { color: #e7a35f; background: rgba(231, 163, 95, .14); }
+.ia-is-kap { max-height: 60vh; overflow: auto; border: 1px solid var(--cizgi); border-radius: var(--radius); }
+.ia-isler td input[type=text] { width: calc(100% - 4px); min-width: 220px; padding: 4px 6px; }
+.ia-isler td select { padding: 4px 6px; }
+.ia-isler tr.ia-pasif td { opacity: .45; }
+.ia-alt { position: sticky; bottom: 0; display: flex; justify-content: flex-end; align-items: center; gap: 14px; padding: 12px 0; background: var(--bg); }
+.ia-isler thead th { top: 0; }
+.ia-not { font-size: 12px; margin-top: 2px; }
